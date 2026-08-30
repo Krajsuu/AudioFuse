@@ -1,0 +1,28 @@
+version: '3.8'
+
+services:
+    eureka-server:
+        build: ./eureka-server
+        ports:
+            - "8761:8761"
+        container_name: eureka-server
+    
+    identity-service:
+        build: 
+            context: .
+            dockerfile: identity-service/Dockerfile
+        ports:
+            - "8081:8081"
+        container_name: identity-service
+        depends_on:
+            - eureka-server
+    
+    gateway:
+        build: 
+            context: .
+            dockerfile: gateway/Dockerfile
+        ports: 
+            - "8080:8080"
+        container_name: gateway
+        depends_on:
+            - eureka-server
