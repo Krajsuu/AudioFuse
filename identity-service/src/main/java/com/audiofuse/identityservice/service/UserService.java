@@ -23,8 +23,17 @@ public class UserService {
         return userRepository.save(user);
     }
 
-    public Boolean isEmailTekan(String email){
+    public Boolean isEmailTaken(String email){
         return userRepository.existsByEmail(email);
+    }
+
+    public Boolean isAccountActivated(String email){
+        return userRepository.findByEmail(email).map(User::getIsEnabled).orElse(false);
+    }
+
+    public Boolean isPasswordValid(String rawPassword, String email){
+        User user = userRepository.findByEmail(email).orElseThrow(()-> new RuntimeException("User not found"));
+        return passwordEncoder.matches(rawPassword, user.getPasswordHash());
     }
 
 }
