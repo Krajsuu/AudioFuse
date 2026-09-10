@@ -1,0 +1,25 @@
+syntax="proto3";
+
+option java_multiple_files = true;
+option java_package = "com.audiofuse.grpc.audio"
+option java_outer_classname = "AudioProto";
+
+package audiofuse.ai 
+
+Service AudioStreamService{
+    rpc ProcessAudioStream (stream AuidoRequest) returns (stream AudioResponse);
+}
+
+message AudioRequest{
+    string session_id = 1;
+    bytes audio_chunk = 2;
+    int32 sample_rate = 3;
+    bool is_last_chunk = 4;
+}
+
+message AudioResponse{
+    string session_id = 1;
+    bytes processed_chunk = 2;
+    string transcript = 3;
+    bool is_speech_detected = 4;
+}
