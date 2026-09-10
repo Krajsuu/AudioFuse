@@ -42,3 +42,15 @@ services:
             POSTGRES_PASSWORD: ${DB_PASSWORD}
         ports:
             - "5432:5432"
+    
+    ai-service:
+        build:
+            context: .
+            dockerfile: ai-service/Dockerfile
+        container_name: ai-service
+        env_file:
+            - .env
+        ports:
+            - "${GRPC_PORT}:50051"
+            - "${API_PORT}:8000"
+        

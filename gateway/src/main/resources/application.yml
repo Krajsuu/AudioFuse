@@ -12,6 +12,11 @@ spring:
           predicates:
             - Path=/api/identity/**
 
+ai:
+  service:
+    host: ${AI_SERVICE_HOST:localhost}
+    port: ${GRPC_PORT:50051}
+
 eureka:
   client:
     service-url:
