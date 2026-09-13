@@ -24,6 +24,6 @@ public class GrpcClientConfig {
 
     @Bean
     public AudioStreamServiceGrpc.AudioStreamServiceStub audioStreamServiceStub(ManagedChannel channel){
-        return AudioStreamService.newStub(channel);
+        return AudioStreamServiceGrpc.newStub(channel);
     }
 }

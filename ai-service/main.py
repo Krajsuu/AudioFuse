@@ -29,8 +29,8 @@ class AudioStreamServicer:
             yield audio_pb2.AudioResponse(
                 session_id=session_id,
                 processed_chunk=processed_chunk,
-                transcription="[Brak tekstu - wczesna faza]",
-                is_speech=True,
+                transcript="[Brak tekstu - wczesna faza]",
+                is_speech_detected=True,
             )
 
 async def serve_grpc():

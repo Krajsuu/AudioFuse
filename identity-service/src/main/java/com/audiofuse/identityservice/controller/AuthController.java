@@ -31,7 +31,7 @@ public class AuthController{
         return ResponseEntity.status(HttpStatus.CREATED).body(responseMessage);
     }
 
-    @PostMapping("/verify")
+    @GetMapping("/verify")
     public ResponseEntity<String> verify(@RequestParam("token") String token){
         String responseMessage = authService.verifyAccount(token);
         return ResponseEntity.ok(responseMessage);

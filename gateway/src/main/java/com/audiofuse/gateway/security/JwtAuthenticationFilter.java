@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import org.springframework.http.HttpStatus;
 import reactor.core.publisher.Mono;
 
 import java.util.Collections;
@@ -22,10 +23,28 @@ public class JwtAuthenticationFilter implements WebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain){
-        String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-        if(authHeader != null && authHeader.startsWith("Bearer ")){
-            String token = authHeader.substring(7).trim();
-            if(jwtUtil.isTokenValid(token)) {
+        String token = null;
+        String path = exchange.getRequest().getPath().toString();
+
+        if(path.contains("/api/identity/login") ||
+                path.contains("/api/identity/register") ||
+                path.contains("/api/identity/verify")) {
+            return chain.filter(exchange);
+        }
+
+        if (exchange.getRequest().getHeaders().containsKey(HttpHeaders.AUTHORIZATION)) {
+            String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                token = authHeader.substring(7).trim();
+            }
+        } else if (exchange.getRequest().getQueryParams().containsKey("token")) {
+            token = exchange.getRequest().getQueryParams().getFirst("token");
+        } else if (token == null || token.isEmpty()){
+            exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return exchange.getResponse().setComplete();
+        }
+
+        if(jwtUtil.isTokenValid(token)) {
                 String username = jwtUtil.getUsernameFromToken(token);
 
                 ServerHttpRequest modifiedRequest = exchange.getRequest().mutate()
@@ -37,7 +56,7 @@ public class JwtAuthenticationFilter implements WebFilter {
                 UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(username, null, Collections.emptyList());
                 return chain.filter(modifiedExchange)
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth));
-            }
+
         }
         return chain.filter(exchange);
     }

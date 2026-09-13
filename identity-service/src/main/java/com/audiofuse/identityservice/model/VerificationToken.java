@@ -16,7 +16,7 @@ public class VerificationToken {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    private String UUID;
+    private String id;
 
     @ManyToOne(fetch= FetchType.LAZY)
     @JoinColumn(name="user_id", nullable = false)
