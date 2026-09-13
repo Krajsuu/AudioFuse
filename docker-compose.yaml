@@ -27,6 +27,11 @@ services:
         ports: 
             - "8080:8080"
         container_name: gateway
+        environment:
+            AI_SERVICE_HOST: ${AI_SERVICE_HOST}
+            GRPC_PORT: ${GRPC_PORT}
+        env_file:
+            - .env
         depends_on:
             - eureka-server
             
@@ -53,4 +58,28 @@ services:
         ports:
             - "${GRPC_PORT}:50051"
             - "${API_PORT}:8000"
+    
+    notification-service:
+        build:
+            context: .
+            dockerfile: notification-service/Dockerfile
+        container_name: notification-service
+        env_file:
+            - .env
+        environment:
+            MAILTRAP_USERNAME: ${MAIL_USERNAME}
+            MAILTRAP_PASSWORD: ${MAIL_PASSWORD}
+
+    
+    rabbitmq:
+        image: rabbitmq:3-management
+        container_name: rabbitmq
+        ports:
+            - "5672:5672"  
+            - "15672:15672"
+        environment:
+            RABBITMQ_DEFAULT_USER: guest
+            RABBITMQ_DEFAULT_PASS: guest
+        restart: always
+            
         
