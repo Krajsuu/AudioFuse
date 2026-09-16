@@ -9,6 +9,7 @@ GRPC_PORT = os.getenv("GRPC_PORT", "50051")
 
 GLOBAL_VAD_MODEL = None
 GLOBAL_WHISPER_MODEL = None
+GLOBAL_VAD_UTILS = None
 
 class AudioStreamServicer:
     async def ProcessAudioStream(self, request_iterator, context):
@@ -24,12 +25,14 @@ class AudioStreamServicer:
                 is_speech_detected=True,
             )
 
-async def serve_grpc(global_whisper, global_vad_model):
+async def serve_grpc(global_whisper, global_vad_model, global_vad_utils):
     global GLOBAL_WHISPER_MODEL
     global GLOBAL_VAD_MODEL
+    global GLOBAL_VAD_UTILS
 
-    GLOBAL_WHISPER_MODEL = global_vad_model
+    GLOBAL_VAD_MODEL = global_vad_model
     GLOBAL_WHISPER_MODEL = global_whisper
+    GLOBAL_VAD_UTILS = global_vad_utils
 
     server = grpc.aio.server()
     audio_pb2_grpc.add_AudioStreamServiceServicer_to_server(AudioStreamServicer(), server)

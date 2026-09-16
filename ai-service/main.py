@@ -25,11 +25,12 @@ async def lifespan(app: FastAPI):
         device="cuda" if torch.cuda.is_available() else "cpu",
         compute_type="float16"
     )
-    global_vad_model, utils = torch.hub.load(
-        repository_name="snakers4/silero-vad",
-        module_name="silero_vad"
+    global_vad_model, global_vad_utils = torch.hub.load(
+        repo_or_dir="snakers4/silero-vad",
+        model="silero-vad",
+        force_reload=True,
     )
-    asyncio.create_task(serve_grpc(global_whisper, global_vad_model))
+    asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils))
     yield
 
 app = FastAPI(
