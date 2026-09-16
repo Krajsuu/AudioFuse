@@ -1,49 +1,35 @@
+import torch
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-import grpc
 import asyncio
 import uvicorn
-import os
+import torch
 import logging
-
-import audio_pb2
-import audio_pb2_grpc
-
+from transformers import WhisperModel
+from transport.grpc_server import serve_grpc, GRPC_PORT
+from transport.rest_api import API_PORT
 
 logger = logging.getLogger(__name__)
+
 logging.basicConfig(
     level=logging.DEBUG,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     datefmt="%d-%b-%y %H:%M:%S",
 )
-GRPC_PORT = os.getenv("GRPC_PORT", "50051")
-API_PORT = int(os.getenv("API_PORT", 8000))
-
-class AudioStreamServicer:
-    async def ProcessAudioStream(self, request_iterator, context):
-        async for request in request_iterator:
-            session_id = request.session_id
-            chunk = request.audio_chunk
-            logger.info(f"[gRPC] Otrzymano {len(chunk)} bajtow dla sesji {session_id}")
-            processed_chunk = chunk
-            yield audio_pb2.AudioResponse(
-                session_id=session_id,
-                processed_chunk=processed_chunk,
-                transcript="[Brak tekstu - wczesna faza]",
-                is_speech_detected=True,
-            )
-
-async def serve_grpc():
-    server = grpc.aio.server()
-    audio_pb2_grpc.add_AudioStreamServiceServicer_to_server(AudioStreamServicer(), server)
-    server.add_insecure_port(f"[::]:{GRPC_PORT}")
-    await server.start()
-    logger.info(f"[gRPC] Nasluchuje na porcie {GRPC_PORT}")
-    await server.wait_for_termination()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    asyncio.create_task(serve_grpc())
+    logger.info(f"[lifespan] AI Models loading...")
+    global_whisper = WhisperModel(
+        "large-v2",
+        device="cuda" if torch.cuda.is_available() else "cpu",
+        compute_type="float16"
+    )
+    global_vad_model, utils = torch.hub.load(
+        repository_name="snakers4/silero-vad",
+        module_name="silero_vad"
+    )
+    asyncio.create_task(serve_grpc(global_whisper, global_vad_model))
     yield
 
 app = FastAPI(
@@ -57,6 +43,7 @@ async def root():
         "status":"OK",
         "service":"ai-service",
         "grpc-port":GRPC_PORT,
+        "gpu_status": torch.cuda.is_available(),
     }
 
 if __name__ == "__main__":
