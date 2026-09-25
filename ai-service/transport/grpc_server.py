@@ -1,41 +1,110 @@
 import logging
 from proto import audio_pb2, audio_pb2_grpc
+from pipeline.stt import STTEngine
+from pipeline.moderation import BielikGuard
+from pipeline.buffer import SmartAudioBuffer
 import os
 import grpc
+import asyncio
+import time
 
 logger = logging.getLogger(__name__)
 
 GRPC_PORT = os.getenv("GRPC_PORT", "50051")
 
-GLOBAL_VAD_MODEL = None
-GLOBAL_WHISPER_MODEL = None
-GLOBAL_VAD_UTILS = None
-
 class AudioStreamServicer:
+    def __init__(self, whisper_model, vad_model, vad_utils, bielik_pipeline):
+        self.stt_engine = STTEngine(whisper_model = whisper_model)
+        self.moderator = BielikGuard(bielik_pipeline=bielik_pipeline, banned_words=[])
+        self.vad_model = vad_model
+        self.vad_utils = vad_utils
+        # Whisper/VAD/Bielik to pojedyncze, współdzielone obiekty modeli używane przez
+        # wszystkie równoległe sesje. Współbieżne wywołania inferencji z różnych wątków
+        # (asyncio.to_thread) potrafią uszkadzać stertę natywnych bibliotek (PyTorch/CTranslate2),
+        # dlatego serializujemy dostęp do nich jedną blokadą.
+        self._model_lock = asyncio.Lock()
+
+    async def _process_and_yield(self, session_id: str, audio_bytes: bytes):
+        segment_seconds = len(audio_bytes) / 32000
+
+        t0 = time.perf_counter()
+        words_data, full_text = await asyncio.to_thread(self.stt_engine.transcribe_chunk, audio_bytes)
+        t1 = time.perf_counter()
+        logger.debug(f"[STT] {session_id}: {full_text}")
+
+        mutable_audio = bytearray(audio_bytes)
+        censored_audio = await asyncio.to_thread(
+            self.moderator.process_and_censor, full_text, words_data, mutable_audio
+        )
+        t2 = time.perf_counter()
+
+        logger.info(
+            f"[LATENCY] {session_id}: segment={segment_seconds:.2f}s | "
+            f"STT={t1 - t0:.2f}s moderacja={t2 - t1:.2f}s total={t2 - t0:.2f}s "
+            f"(x{(t2 - t0) / segment_seconds:.1f} real-time)"
+        )
+
+        return audio_pb2.AudioResponse(
+            session_id=session_id,
+            processed_chunk=bytes(censored_audio),
+            transcript=full_text,
+            is_speech_detected=True
+        )
+
+
     async def ProcessAudioStream(self, request_iterator, context):
-        async for request in request_iterator:
-            session_id = request.session_id
-            chunk = request.audio_chunk
-            logger.info(f"[gRPC] Otrzymano {len(chunk)} bajtow dla sesji {session_id}")
-            processed_chunk = chunk
-            yield audio_pb2.AudioResponse(
-                session_id=session_id,
-                processed_chunk=processed_chunk,
-                transcript="[Brak tekstu - wczesna faza]",
-                is_speech_detected=True,
-            )
+        session_id = "UNKNOWN"
+        audio_buffer = SmartAudioBuffer(vad_model=self.vad_model, vad_utils=self.vad_utils)
+        logger.info("[gRPC] Nasluchuje nowej, rozpoczetej sesji")
 
-async def serve_grpc(global_whisper, global_vad_model, global_vad_utils):
-    global GLOBAL_WHISPER_MODEL
-    global GLOBAL_VAD_MODEL
-    global GLOBAL_VAD_UTILS
+        try:
+            async for request in request_iterator:
+                if session_id == "UNKNOWN":
+                    session_id = request.session_id
 
-    GLOBAL_VAD_MODEL = global_vad_model
-    GLOBAL_WHISPER_MODEL = global_whisper
-    GLOBAL_VAD_UTILS = global_vad_utils
+                response = None
+                async with self._model_lock:
+                    full_sentence_bytes = await audio_buffer.process_chunk(request.audio_chunk)
+                    if full_sentence_bytes:
+                        enhanced_bytes = await asyncio.to_thread(audio_buffer.enhance_sentence, full_sentence_bytes)
+                        response = await self._process_and_yield(session_id, enhanced_bytes)
+                if response is not None:
+                    yield response
 
-    server = grpc.aio.server()
-    audio_pb2_grpc.add_AudioStreamServiceServicer_to_server(AudioStreamServicer(), server)
+            response = None
+            async with self._model_lock:
+                flushed_bytes = audio_buffer.flush()
+                if flushed_bytes:
+                    response = await self._process_and_yield(session_id, flushed_bytes)
+            if response is not None:
+                yield response
+        except Exception as e:
+            logger.error(f"[gRPC] Błąd strumienia dla sesji {session_id}: {e}")
+        finally:
+            logger.info(f"[gRPC] Sesja {session_id} zakończona.")
+
+
+
+GRPC_MAX_MESSAGE_LENGTH = 20 * 1024 * 1024  # 20 MB
+
+async def serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_pipe):
+    server = grpc.aio.server(options=[
+        ("grpc.max_send_message_length", GRPC_MAX_MESSAGE_LENGTH),
+        ("grpc.max_receive_message_length", GRPC_MAX_MESSAGE_LENGTH),
+        # Gateway wysyła keepalive pingi nawet bez aktywnych wywołań, żeby wykrywać
+        # martwe połączenie po restarcie ai-service. Domyślna polityka gRPC uznałaby
+        # to za "ping flood" i zrywała połączenie — trzeba to jawnie zezwolić.
+        ("grpc.http2.min_ping_interval_without_data_ms", 10000),
+    ])
+
+    servicer = AudioStreamServicer(
+        whisper_model=global_whisper,
+        vad_model=global_vad_model,
+        vad_utils=global_vad_utils,
+        bielik_pipeline=global_bielik_pipe
+    )
+    audio_pb2_grpc.add_AudioStreamServiceServicer_to_server(servicer, server)
+
     server.add_insecure_port(f"[::]:{GRPC_PORT}")
     await server.start()
     logger.info(f"[gRPC] Nasluchuje na porcie {GRPC_PORT}")

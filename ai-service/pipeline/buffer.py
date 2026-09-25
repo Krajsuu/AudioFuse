@@ -1,4 +1,5 @@
 import numpy as np
+from scipy import signal
 import asyncio
 import torch
 
@@ -16,8 +17,18 @@ class SmartAudioBuffer:
         self.bytes_per_sample = 2
         self.max_bytes = int(max_duration * sample_rate * self.bytes_per_sample)
         self.min_check_bytes = int(1.0 * sample_rate * self.bytes_per_sample)
+        self.sos = signal.butter(5, [100, 7900], btype='band', fs=self.sample_rate, output='sos')
 
         self.is_speech_detected=False
+
+    def enhance_sentence(self, audio_bytes: bytes) -> bytes:
+        if not audio_bytes:
+            return audio_bytes
+        audio = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
+        audio = signal.sosfilt(self.sos, audio)
+        audio = audio / (np.max(np.abs(audio)) + 1e-9)
+        audio_int16 = (audio * 32767).astype(np.int16)
+        return audio_int16.tobytes()
 
     def _extract_and_clear(self, cut_index: int) -> bytes | None:
         data_to_process = bytes(self.buffer[:cut_index])
@@ -44,7 +55,7 @@ class SmartAudioBuffer:
         return None
 
     def _find_cut_point(self, audio_bytes: bytes) -> int | None:
-        audio_np = np.frombuffer(audio_bytes, np.uint16).astype(np.float32) / 32768.0
+        audio_np = np.frombuffer(audio_bytes, np.int16).astype(np.float32) / 32768.0
         audio_tensor = torch.from_numpy(audio_np)
         buffer_duration_ns = len(audio_np) / self.sample_rate
 

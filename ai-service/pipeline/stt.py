@@ -6,14 +6,15 @@ class STTEngine:
         self.whisper_model = whisper_model
         self.sample_rate = 16000
 
-    def describe_chunk(self, audio_bytes: bytes) -> Tuple[List[Dict], str]:
+    def transcribe_chunk(self, audio_bytes: bytes) -> Tuple[List[Dict], str]:
         audio = np.frombuffer(audio_bytes, dtype=np.int16).astype(np.float32) / 32768.0
         segments, _ =self.whisper_model.transcribe(
             audio,
             language="pl",
             vad_filter = True,
             initial_prompt="skurwysynie",
-            beam_size=14
+            beam_size=14,
+            word_timestamps=True
         )
 
         words_data = []
