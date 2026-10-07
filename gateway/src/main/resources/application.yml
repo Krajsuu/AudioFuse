@@ -11,11 +11,22 @@ spring:
           uri: lb://IDENTITY-SERVICE
           predicates:
             - Path=/api/identity/**
+        - id: session-service-route
+          uri: lb://SESSION-SERVICE
+          predicates:
+            - Path=/api/sessions/**, /api/admin/**
+          filters:
+            - StripPrefix=1
 
 ai:
   service:
     host: ${AI_SERVICE_HOST:localhost}
     port: ${GRPC_PORT:50051}
+
+session:
+  service:
+    host: ${SESSION_SERVICE_HOST:session-service}
+    port: ${SESSION_SERVICE_PORT:8085}
 
 eureka:
   client:

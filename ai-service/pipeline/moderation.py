@@ -52,6 +52,7 @@ class BielikGuard:
                     "top_p": 0.1,
                     "num_predict": 150,
                 },
+                keep_alive="30m"
             )
             raw = response["message"]["content"].strip()
         except Exception as e:
@@ -75,9 +76,10 @@ class BielikGuard:
 
         return phrases + self.static_banned_words
 
-    def process_and_censor(self, full_text: str, words_data: list, audio_bytes: bytearray) -> bytearray:
+    def process_and_censor(self, full_text: str, words_data: list, audio_bytes: bytearray) -> tuple[bytearray, list[str]]:
         t0 = time.perf_counter()
         guard_results = self.bielik_pipeline(full_text)
+        flagged_categories = []
         logger.info(f"[LATENCY] Bielik-Guard: {time.perf_counter() - t0:.2f}s")
         if isinstance(guard_results[0], list):
             guard_results = guard_results[0]
@@ -88,15 +90,18 @@ class BielikGuard:
             score = result["score"]
 
             if label in self.thresholds and score > self.thresholds[label]:
+                flagged_categories.append(label)
                 logger.warning(f"Zablokowano: {label} (Score: {score:.3f}) | Tekst: {full_text}")
                 is_unsafe = True
 
         if not is_unsafe:
-            return audio_bytes
+            return audio_bytes, []
 
         banned_phrases = self._get_banned_words(full_text)
         if not banned_phrases:
-            return audio_bytes
+            return audio_bytes, flagged_categories
+
+
 
         normalized_words = [self._normalize(w["word"]) for w in words_data]
 
@@ -117,7 +122,7 @@ class BielikGuard:
                     end_sec = words_data[i + span_len - 1]["end"]
                     self._mute_range(audio_bytes, start_sec, end_sec)
 
-        return audio_bytes
+        return audio_bytes, flagged_categories
 
     @staticmethod
     def _normalize(word: str) -> str:

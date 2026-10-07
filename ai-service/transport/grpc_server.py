@@ -7,6 +7,7 @@ import os
 import grpc
 import asyncio
 import time
+import wave
 
 logger = logging.getLogger(__name__)
 
@@ -18,11 +19,9 @@ class AudioStreamServicer:
         self.moderator = BielikGuard(bielik_pipeline=bielik_pipeline, banned_words=[])
         self.vad_model = vad_model
         self.vad_utils = vad_utils
-        # Whisper/VAD/Bielik to pojedyncze, współdzielone obiekty modeli używane przez
-        # wszystkie równoległe sesje. Współbieżne wywołania inferencji z różnych wątków
-        # (asyncio.to_thread) potrafią uszkadzać stertę natywnych bibliotek (PyTorch/CTranslate2),
-        # dlatego serializujemy dostęp do nich jedną blokadą.
         self._model_lock = asyncio.Lock()
+
+        self.stt_engine.transcribe_chunk(wave.Wave_read("assets/test.wav").readframes(wave.Wave_read("assets/test.wav").getnframes()))  # Warmup STT engine
 
     async def _process_and_yield(self, session_id: str, audio_bytes: bytes):
         segment_seconds = len(audio_bytes) / 32000
@@ -33,7 +32,7 @@ class AudioStreamServicer:
         logger.debug(f"[STT] {session_id}: {full_text}")
 
         mutable_audio = bytearray(audio_bytes)
-        censored_audio = await asyncio.to_thread(
+        censored_audio, flagged_categories = await asyncio.to_thread(
             self.moderator.process_and_censor, full_text, words_data, mutable_audio
         )
         t2 = time.perf_counter()
@@ -48,7 +47,9 @@ class AudioStreamServicer:
             session_id=session_id,
             processed_chunk=bytes(censored_audio),
             transcript=full_text,
-            is_speech_detected=True
+            is_speech_detected=True,
+            was_censored=len(flagged_categories) > 0,
+            flagged_categories=flagged_categories,
         )
 
 
@@ -95,6 +96,7 @@ async def serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_
         # martwe połączenie po restarcie ai-service. Domyślna polityka gRPC uznałaby
         # to za "ping flood" i zrywała połączenie — trzeba to jawnie zezwolić.
         ("grpc.http2.min_ping_interval_without_data_ms", 10000),
+        ("grpc.keepalive_permit_without_calls", 1),
     ])
 
     servicer = AudioStreamServicer(

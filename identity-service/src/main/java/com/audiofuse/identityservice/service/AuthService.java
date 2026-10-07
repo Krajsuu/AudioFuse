@@ -77,7 +77,8 @@ public class AuthService {
             throw new RuntimeException("Account is not Activated");
         }
         if(userService.isPasswordValid(password, email)){
-            return jwtUtil.generateToken(email);
+            User user = userService.getUserByEmail(email);
+            return jwtUtil.generateToken(email, user.getRole().toString(), user.getId().toString());
         } else {
             throw new RuntimeException("Password incorrect");
         }

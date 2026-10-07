@@ -27,6 +27,7 @@ public class GrpcClientConfig {
                 .keepAliveTime(20, TimeUnit.SECONDS)
                 .keepAliveTimeout(10, TimeUnit.SECONDS)
                 .keepAliveWithoutCalls(true)
+                .idleTimeout(30, TimeUnit.SECONDS)
                 .build();
     }
 

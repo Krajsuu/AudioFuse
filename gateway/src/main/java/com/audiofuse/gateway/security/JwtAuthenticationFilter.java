@@ -1,8 +1,10 @@
 package com.audiofuse.gateway.security;
 import com.audiofuse.security.JwtUtil;
+import com.audiofuse.security.model.TokenPayload;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
@@ -10,8 +12,7 @@ import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import org.springframework.http.HttpStatus;
 import reactor.core.publisher.Mono;
-
-import java.util.Collections;
+import java.util.List;
 
 @Component
 public class JwtAuthenticationFilter implements WebFilter {
@@ -45,15 +46,17 @@ public class JwtAuthenticationFilter implements WebFilter {
         }
 
         if(jwtUtil.isTokenValid(token)) {
-                String username = jwtUtil.getUsernameFromToken(token);
+                TokenPayload payload = jwtUtil.getPayloadFromToken(token);
 
                 ServerHttpRequest modifiedRequest = exchange.getRequest().mutate()
-                        .header("X-User-Email", username)
+                        .header("X-User-Email", payload.email())
+                        .header("X-User-Role", payload.role())
+                        .header("X-User-Id", payload.userId())
                         .build();
 
                 ServerWebExchange modifiedExchange = exchange.mutate().request(modifiedRequest).build();
 
-                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(username, null, Collections.emptyList());
+                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(payload.email(), null, List.of(new SimpleGrantedAuthority(payload.role())));
                 return chain.filter(modifiedExchange)
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth));
 

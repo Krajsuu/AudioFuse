@@ -24,7 +24,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0b\x61udio.proto\x12\x0c\x61udiofuse.ai\"c\n\x0c\x41udioRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x13\n\x0b\x61udio_chunk\x18\x02 \x01(\x0c\x12\x13\n\x0bsample_rate\x18\x03 \x01(\x05\x12\x15\n\ris_last_chunk\x18\x04 \x01(\x08\"l\n\rAudioResponse\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x17\n\x0fprocessed_chunk\x18\x02 \x01(\x0c\x12\x12\n\ntranscript\x18\x03 \x01(\t\x12\x1a\n\x12is_speech_detected\x18\x04 \x01(\x08\x32g\n\x12\x41udioStreamService\x12Q\n\x12ProcessAudioStream\x12\x1a.audiofuse.ai.AudioRequest\x1a\x1b.audiofuse.ai.AudioResponse(\x01\x30\x01\x42(\n\x18\x63om.audiofuse.grpc.audioB\nAudioProtoP\x01\x62\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n\x0b\x61udio.proto\x12\x0c\x61udiofuse.ai\"c\n\x0c\x41udioRequest\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x13\n\x0b\x61udio_chunk\x18\x02 \x01(\x0c\x12\x13\n\x0bsample_rate\x18\x03 \x01(\x05\x12\x15\n\ris_last_chunk\x18\x04 \x01(\x08\"\x9e\x01\n\rAudioResponse\x12\x12\n\nsession_id\x18\x01 \x01(\t\x12\x17\n\x0fprocessed_chunk\x18\x02 \x01(\x0c\x12\x12\n\ntranscript\x18\x03 \x01(\t\x12\x1a\n\x12is_speech_detected\x18\x04 \x01(\x08\x12\x14\n\x0cwas_censored\x18\x05 \x01(\x08\x12\x1a\n\x12\x66lagged_categories\x18\x06 \x03(\t2g\n\x12\x41udioStreamService\x12Q\n\x12ProcessAudioStream\x12\x1a.audiofuse.ai.AudioRequest\x1a\x1b.audiofuse.ai.AudioResponse(\x01\x30\x01\x42(\n\x18\x63om.audiofuse.grpc.audioB\nAudioProtoP\x01\x62\x06proto3')
 
 _globals = globals()
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, _globals)
@@ -34,8 +34,8 @@ if not _descriptor._USE_C_DESCRIPTORS:
   _globals['DESCRIPTOR']._serialized_options = b'\n\030com.audiofuse.grpc.audioB\nAudioProtoP\001'
   _globals['_AUDIOREQUEST']._serialized_start=29
   _globals['_AUDIOREQUEST']._serialized_end=128
-  _globals['_AUDIORESPONSE']._serialized_start=130
-  _globals['_AUDIORESPONSE']._serialized_end=238
-  _globals['_AUDIOSTREAMSERVICE']._serialized_start=240
-  _globals['_AUDIOSTREAMSERVICE']._serialized_end=343
+  _globals['_AUDIORESPONSE']._serialized_start=131
+  _globals['_AUDIORESPONSE']._serialized_end=289
+  _globals['_AUDIOSTREAMSERVICE']._serialized_start=291
+  _globals['_AUDIOSTREAMSERVICE']._serialized_end=394
 # @@protoc_insertion_point(module_scope)

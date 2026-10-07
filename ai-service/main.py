@@ -5,10 +5,13 @@ import uvicorn
 import torch
 import logging
 import os
+import ollama
+import numpy as np
 from transformers import pipeline
 from faster_whisper import WhisperModel
 from transport.grpc_server import serve_grpc, GRPC_PORT
 from transport.rest_api import API_PORT, router
+from pipeline.moderation import OLLAMA_MODEL, OLLAMA_HOST
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +32,7 @@ async def lifespan(app: FastAPI):
             device="cuda" if torch.cuda.is_available() else "cpu",
             compute_type=whisper_compute_type
         )
+
         global_vad_model, global_vad_utils = torch.hub.load(
             repo_or_dir="snakers4/silero-vad",
             model="silero_vad",
@@ -40,6 +44,24 @@ async def lifespan(app: FastAPI):
             device="cuda" if torch.cuda.is_available() else "cpu",
             token = os.getenv("HF_ACCESS_TOKEN"),
         )
+
+        logger.info("processing models warmup...")
+        try:
+            list(global_whisper.transcribe(np.zeros(16000, dtype=np.float32), language="pl", word_timestamps=True))
+            with ollama.Client(host=OLLAMA_HOST) as client:
+                client.chat(
+                    model=OLLAMA_MODEL,
+                    messages=[
+                        {"role": "system", "content": "You are a helpful assistant."},
+                        {"role": "user", "content": "Hello, Ollama!"},
+                    ],
+                    keep_alive="30m"
+                )
+            global_bielik_model("test")
+            logger.info("processing models ok...")
+        except Exception as e:
+            logger.warning(f"Error during model warmup: {e}")
+
         asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_model))
         app.state.models_loaded = True
         yield

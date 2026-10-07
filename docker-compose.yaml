@@ -30,6 +30,8 @@ services:
         environment:
             AI_SERVICE_HOST: ${AI_SERVICE_HOST}
             GRPC_PORT: ${GRPC_PORT}
+            SESSION_SERVICE_HOST: ${SESSION_SERVICE_HOST}
+            SESSION_SERVICE_PORT: ${SESSION_SERVICE_PORT}
         env_file:
             - .env
         depends_on:
@@ -46,7 +48,7 @@ services:
             POSTGRES_USER: ${DB_USER}
             POSTGRES_PASSWORD: ${DB_PASSWORD}
         ports:
-            - "5432:5432"
+            - "5435:5432"
     
     ai-service:
         build:
@@ -78,7 +80,21 @@ services:
             MAILTRAP_USERNAME: ${MAIL_USERNAME}
             MAILTRAP_PASSWORD: ${MAIL_PASSWORD}
 
-    
+    session-service:
+        build:
+            context: .
+            dockerfile: session-service/Dockerfile
+        container_name: session-service
+        env_file:
+            - .env
+        depends_on:
+            -   eureka-server
+            -   postgres-db
+        environment:
+            DB_URL: ${DB_URL}
+            DB_USERNAME: ${DB_USERNAME}
+            DB_PASSWORD: ${DB_PASSWORD}
+
     rabbitmq:
         image: rabbitmq:3-management
         container_name: rabbitmq
@@ -89,5 +105,7 @@ services:
             RABBITMQ_DEFAULT_USER: guest
             RABBITMQ_DEFAULT_PASS: guest
         restart: always
+
+
             
         
