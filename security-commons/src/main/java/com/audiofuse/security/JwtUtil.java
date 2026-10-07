@@ -1,5 +1,6 @@
 package com.audiofuse.security;
 
+import com.audiofuse.security.model.TokenPayload;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -14,9 +15,11 @@ public class JwtUtil {
     private static final String SECRET = "ToJestBardzoTajnyKluczDoGenerowaniaJWTWNaszejAplikacjiZAudio123!";
     private final SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
 
-    public String generateToken(String username){
+    public String generateToken(String email, String role, String userId){
         return Jwts.builder()
-                .subject(username)
+                .subject(email)
+                .claim("role", role)
+                .claim("userId", userId)
                 .issuedAt(new Date())
                 .expiration(new Date(System.currentTimeMillis() + 1000 * 60 * 60))
                 .signWith(key)
@@ -36,13 +39,22 @@ public class JwtUtil {
             return false;
         }
     }
+    
 
-    public String getUsernameFromToken(String token){
+    public TokenPayload getPayloadFromToken(String token){
         Claims claims = Jwts.parser()
                 .verifyWith(key)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
-        return claims.getSubject();
+
+        return new TokenPayload(
+                claims.getSubject(),
+                claims.get("role", String.class),
+                claims.get("userId", String.class)
+        );
     }
+
+
+
 }
