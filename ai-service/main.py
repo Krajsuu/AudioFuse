@@ -1,63 +1,81 @@
 from fastapi import FastAPI
 from contextlib import asynccontextmanager
-import grpc
 import asyncio
 import uvicorn
-import os
+import torch
 import logging
-
-import audio_pb2
-import audio_pb2_grpc
-
+import os
+import ollama
+import numpy as np
+import prometheus_client
+from transformers import pipeline
+from faster_whisper import WhisperModel
+from transport.grpc_server import serve_grpc, GRPC_PORT
+from transport.rest_api import API_PORT, router
+from pipeline.moderation import OLLAMA_MODEL, OLLAMA_HOST
 
 logger = logging.getLogger(__name__)
+
 logging.basicConfig(
     level=logging.DEBUG,
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
     datefmt="%d-%b-%y %H:%M:%S",
 )
-GRPC_PORT = os.getenv("GRPC_PORT", "50051")
-API_PORT = int(os.getenv("API_PORT", 8000))
-
-class AudioStreamServicer:
-    async def ProcessAudioStream(self, request_iterator, context):
-        async for request in request_iterator:
-            session_id = request.session_id
-            chunk = request.audio_chunk
-            logger.info(f"[gRPC] Otrzymano {len(chunk)} bajtow dla sesji {session_id}")
-            processed_chunk = chunk
-            yield audio_pb2.AudioResponse(
-                session_id=session_id,
-                processed_chunk=processed_chunk,
-                transcription="[Brak tekstu - wczesna faza]",
-                is_speech=True,
-            )
-
-async def serve_grpc():
-    server = grpc.aio.server()
-    audio_pb2_grpc.add_AudioStreamServiceServicer_to_server(AudioStreamServicer(), server)
-    server.add_insecure_port(f"[::]:{GRPC_PORT}")
-    await server.start()
-    logger.info(f"[gRPC] Nasluchuje na porcie {GRPC_PORT}")
-    await server.wait_for_termination()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    asyncio.create_task(serve_grpc())
-    yield
+    app.state.models_loaded = False
+    prometheus_client.start_http_server(9100)
+    logger.info(f"[lifespan] AI Models loading...")
+    try:
+        whisper_compute_type = "float16" if torch.cuda.is_available() else "int8"
+        global_whisper = WhisperModel(
+            "large-v2",
+            device="cuda" if torch.cuda.is_available() else "cpu",
+            compute_type=whisper_compute_type
+        )
+
+        global_vad_model, global_vad_utils = torch.hub.load(
+            repo_or_dir="snakers4/silero-vad",
+            model="silero_vad",
+            force_reload=True,
+        )
+        global_bielik_model = pipeline(
+            "text-classification",
+            model="speakleash/Bielik-Guard-0.5B-v1.1",
+            device="cuda" if torch.cuda.is_available() else "cpu",
+            token = os.getenv("HF_ACCESS_TOKEN"),
+        )
+
+        logger.info("processing models warmup...")
+        try:
+            list(global_whisper.transcribe(np.zeros(16000, dtype=np.float32), language="pl", word_timestamps=True))
+            with ollama.Client(host=OLLAMA_HOST) as client:
+                client.chat(
+                    model=OLLAMA_MODEL,
+                    messages=[
+                        {"role": "system", "content": "You are a helpful assistant."},
+                        {"role": "user", "content": "Hello, Ollama!"},
+                    ],
+                    keep_alive="30m"
+                )
+            global_bielik_model("test")
+            logger.info("processing models ok...")
+        except Exception as e:
+            logger.warning(f"Error during model warmup: {e}")
+
+        asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_model))
+        app.state.models_loaded = True
+        yield
+    except Exception as e:
+        logger.error(f"Krytyczny błąd podczas ładowania modeli: {e}")
+        raise e
 
 app = FastAPI(
     title="AudioFuse AI Service",
     lifespan=lifespan
 )
-
-@app.get("/health")
-async def root():
-    return {
-        "status":"OK",
-        "service":"ai-service",
-        "grpc-port":GRPC_PORT,
-    }
+app.include_router(router)
 
 if __name__ == "__main__":
     logger.info("Uruchomienie FastApi ma porcie 8000")

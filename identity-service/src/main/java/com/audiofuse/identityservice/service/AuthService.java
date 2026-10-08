@@ -1,13 +1,15 @@
 package com.audiofuse.identityservice.service;
 
 import com.audiofuse.identityservice.DTO.RegisterRequest;
+import com.audiofuse.identityservice.config.RabbitMQConfig;
+import com.audiofuse.identityservice.event.UserRegisterEvent;
 import com.audiofuse.identityservice.model.TokenType;
 import com.audiofuse.identityservice.model.User;
 import com.audiofuse.identityservice.model.VerificationToken;
 import com.audiofuse.identityservice.repository.TokenRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
-import org.apache.hc.core5.http.nio.support.AsyncServerFilterChainElement;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import com.audiofuse.security.JwtUtil;
 
@@ -20,6 +22,7 @@ public class AuthService {
     public final TokenRepository tokenRepository;
     public final UserService userService;
     private final JwtUtil jwtUtil;
+    private final RabbitTemplate rabbitTemplate;
 
     @Transactional
     public String registerUser(RegisterRequest request){
@@ -31,10 +34,19 @@ public class AuthService {
         String tokenValue = UUID.randomUUID().toString();
         VerificationToken token = new VerificationToken();
         token.setUser(newUser);
+        token.setToken(tokenValue);
         token.setTokenType(TokenType.ACCOUNT_ACTIVATION);
-        token.setUUID(tokenValue);
+        token.setExpiresAt(LocalDateTime.now().plusHours(24));
 
         tokenRepository.save(token);
+
+        UserRegisterEvent event = new UserRegisterEvent(newUser.getEmail(), tokenValue);
+        rabbitTemplate.convertAndSend(
+                RabbitMQConfig.EXCHANGE_NAME,
+                RabbitMQConfig.ROUTING_KEY,
+                event
+        );
+
 
         System.out.println("\n=== [MOCK EMAIL] ===");
         System.out.println("Do: " + newUser.getEmail());
@@ -46,7 +58,7 @@ public class AuthService {
 
     @Transactional
     public String verifyAccount(String tokenValue){
-        VerificationToken token = tokenRepository.findById(UUID.fromString(tokenValue)).orElseThrow(() -> new RuntimeException("Nieprawidlowy token!"));
+        VerificationToken token = tokenRepository.findByToken(tokenValue).orElseThrow(() -> new RuntimeException("Nieprawidlowy token!"));
         if(token.getExpiresAt().isBefore(LocalDateTime.now())){
             throw new RuntimeException("Token wygasl");
         }
@@ -65,7 +77,8 @@ public class AuthService {
             throw new RuntimeException("Account is not Activated");
         }
         if(userService.isPasswordValid(password, email)){
-            return jwtUtil.generateToken(email);
+            User user = userService.getUserByEmail(email);
+            return jwtUtil.generateToken(email, user.getRole().toString(), user.getId().toString());
         } else {
             throw new RuntimeException("Password incorrect");
         }

@@ -1,4 +1,20 @@
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+maturin
+moviepy
+ffmpeg-python
+pyctcdecode
+transformers
+huggingface-hub
+datasets[audio]
+accelerate
+noisereduce
+librosa
+scipy
 fastapi
 uvicorn
 grpcio
 grpcio-tools
+faster-whisper
+ollama
+prometheus-client

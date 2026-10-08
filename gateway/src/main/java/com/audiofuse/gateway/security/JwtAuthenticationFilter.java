@@ -1,16 +1,18 @@
 package com.audiofuse.gateway.security;
 import com.audiofuse.security.JwtUtil;
+import com.audiofuse.security.model.TokenPayload;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import org.springframework.http.HttpStatus;
 import reactor.core.publisher.Mono;
-
-import java.util.Collections;
+import java.util.List;
 
 @Component
 public class JwtAuthenticationFilter implements WebFilter {
@@ -22,22 +24,43 @@ public class JwtAuthenticationFilter implements WebFilter {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain){
-        String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-        if(authHeader != null && authHeader.startsWith("Bearer ")){
-            String token = authHeader.substring(7).trim();
-            if(jwtUtil.isTokenValid(token)) {
-                String username = jwtUtil.getUsernameFromToken(token);
+        String token = null;
+        String path = exchange.getRequest().getPath().toString();
+
+        if(path.contains("/api/identity/login") ||
+                path.contains("/api/identity/register") ||
+                path.contains("/api/identity/verify") ||
+                path.contains("/actuator")) {
+            return chain.filter(exchange);
+        }
+
+        if (exchange.getRequest().getHeaders().containsKey(HttpHeaders.AUTHORIZATION)) {
+            String authHeader = exchange.getRequest().getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                token = authHeader.substring(7).trim();
+            }
+        } else if (exchange.getRequest().getQueryParams().containsKey("token")) {
+            token = exchange.getRequest().getQueryParams().getFirst("token");
+        } else if (token == null || token.isEmpty()){
+            exchange.getResponse().setStatusCode(HttpStatus.UNAUTHORIZED);
+            return exchange.getResponse().setComplete();
+        }
+
+        if(jwtUtil.isTokenValid(token)) {
+                TokenPayload payload = jwtUtil.getPayloadFromToken(token);
 
                 ServerHttpRequest modifiedRequest = exchange.getRequest().mutate()
-                        .header("X-User-Email", username)
+                        .header("X-User-Email", payload.email())
+                        .header("X-User-Role", payload.role())
+                        .header("X-User-Id", payload.userId())
                         .build();
 
                 ServerWebExchange modifiedExchange = exchange.mutate().request(modifiedRequest).build();
 
-                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(username, null, Collections.emptyList());
+                UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(payload.email(), null, List.of(new SimpleGrantedAuthority(payload.role())));
                 return chain.filter(modifiedExchange)
                         .contextWrite(ReactiveSecurityContextHolder.withAuthentication(auth));
-            }
+
         }
         return chain.filter(exchange);
     }

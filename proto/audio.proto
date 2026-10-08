@@ -1,13 +1,13 @@
 syntax="proto3";
 
 option java_multiple_files = true;
-option java_package = "com.audiofuse.grpc.audio"
+option java_package = "com.audiofuse.grpc.audio";
 option java_outer_classname = "AudioProto";
 
-package audiofuse.ai 
+package audiofuse.ai;
 
-Service AudioStreamService{
-    rpc ProcessAudioStream (stream AuidoRequest) returns (stream AudioResponse);
+service AudioStreamService{
+    rpc ProcessAudioStream (stream AudioRequest) returns (stream AudioResponse);
 }
 
 message AudioRequest{
@@ -22,4 +22,6 @@ message AudioResponse{
     bytes processed_chunk = 2;
     string transcript = 3;
     bool is_speech_detected = 4;
+    bool was_censored = 5;
+    repeated string flagged_categories = 6;
 }

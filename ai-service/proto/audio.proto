@@ -22,4 +22,6 @@ message AudioResponse{
     bytes processed_chunk = 2;
     string transcript = 3;
     bool is_speech_detected = 4;
+    bool was_censored = 5;
+    repeated string flagged_categories = 6;
 }
