@@ -1,4 +1,7 @@
 import logging
+
+from core.metrics import STT_SECONDS, MODERATION_SECONDS, REALTIME_FACTOR, SEGMENTS_TOTAL, ACTIVE_SESSIONS, \
+    CENSORED_TOTAL, ERRORS_TOTAL
 from proto import audio_pb2, audio_pb2_grpc
 from pipeline.stt import STTEngine
 from pipeline.moderation import BielikGuard
@@ -8,6 +11,7 @@ import grpc
 import asyncio
 import time
 import wave
+import prometheus_client
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +46,12 @@ class AudioStreamServicer:
             f"STT={t1 - t0:.2f}s moderacja={t2 - t1:.2f}s total={t2 - t0:.2f}s "
             f"(x{(t2 - t0) / segment_seconds:.1f} real-time)"
         )
+        STT_SECONDS.observe(t1 - t0)
+        MODERATION_SECONDS.observe(t2 - t1)
+        REALTIME_FACTOR.observe((t2 - t0) / segment_seconds)
+        SEGMENTS_TOTAL.inc()
+        for category in flagged_categories:
+           CENSORED_TOTAL.labels(category=category).inc()
 
         return audio_pb2.AudioResponse(
             session_id=session_id,
@@ -54,6 +64,7 @@ class AudioStreamServicer:
 
 
     async def ProcessAudioStream(self, request_iterator, context):
+        ACTIVE_SESSIONS.inc()
         session_id = "UNKNOWN"
         audio_buffer = SmartAudioBuffer(vad_model=self.vad_model, vad_utils=self.vad_utils)
         logger.info("[gRPC] Nasluchuje nowej, rozpoczetej sesji")
@@ -80,8 +91,10 @@ class AudioStreamServicer:
             if response is not None:
                 yield response
         except Exception as e:
+            ERRORS_TOTAL.inc()
             logger.error(f"[gRPC] Błąd strumienia dla sesji {session_id}: {e}")
         finally:
+            ACTIVE_SESSIONS.dec()
             logger.info(f"[gRPC] Sesja {session_id} zakończona.")
 
 

@@ -7,6 +7,7 @@ import logging
 import os
 import ollama
 import numpy as np
+import prometheus_client
 from transformers import pipeline
 from faster_whisper import WhisperModel
 from transport.grpc_server import serve_grpc, GRPC_PORT
@@ -24,6 +25,7 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.models_loaded = False
+    prometheus_client.start_http_server(9100)
     logger.info(f"[lifespan] AI Models loading...")
     try:
         whisper_compute_type = "float16" if torch.cuda.is_available() else "int8"

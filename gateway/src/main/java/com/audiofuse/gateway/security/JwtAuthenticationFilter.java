@@ -29,7 +29,8 @@ public class JwtAuthenticationFilter implements WebFilter {
 
         if(path.contains("/api/identity/login") ||
                 path.contains("/api/identity/register") ||
-                path.contains("/api/identity/verify")) {
+                path.contains("/api/identity/verify") ||
+                path.contains("/actuator")) {
             return chain.filter(exchange);
         }
 

@@ -26,6 +26,7 @@ public class SecurityConfig {
                 .authorizeExchange(exchanges -> exchanges
                         .pathMatchers( "/api/identity/login", "/api/identity/register","/api/identity/verify").permitAll()
                         .pathMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
+                        .pathMatchers("/actuator/**").permitAll()
                         .anyExchange().authenticated())
                 .addFilterAt(jwtAuthenticationFilter, SecurityWebFiltersOrder.AUTHENTICATION);
         return http.build();
