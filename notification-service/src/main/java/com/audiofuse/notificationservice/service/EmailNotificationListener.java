@@ -22,7 +22,7 @@ public class EmailNotificationListener {
         SimpleMailMessage message = new SimpleMailMessage();
         message.setTo(event.email());
         message.setSubject("AudioFuse - Aktywacja konta");
-        String activationLink = "http://localhost:8080/api/identity/verify?token=" + event.token();
+        String activationLink = "http://localhost:5173/verify?token=" + event.token();
         message.setText("Witaj!\n\nKliknij w poniższy link, aby aktywować konto:\n" + activationLink);
         mailSender.send(message);
         System.out.println("Mail wyslany - slay");

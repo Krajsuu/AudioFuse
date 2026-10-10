@@ -16,7 +16,7 @@ export async function request(path, { method = "GET", body, token} = {}){
     let data = text;
     try{
         data = JSON.parse(text);
-    } catch {}
+    } catch { /* odpowiedź to zwykły tekst */}
 
     if(!response.ok){
         const error = new Error(`Błąd ${response.status}`);
