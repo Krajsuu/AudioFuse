@@ -30,7 +30,7 @@ async def lifespan(app: FastAPI):
     try:
         whisper_compute_type = "float16" if torch.cuda.is_available() else "int8"
         global_whisper = WhisperModel(
-            "large-v2",
+            "large-v3",
             device="cuda" if torch.cuda.is_available() else "cpu",
             compute_type=whisper_compute_type
         )
@@ -45,6 +45,7 @@ async def lifespan(app: FastAPI):
             model="speakleash/Bielik-Guard-0.5B-v1.1",
             device="cuda" if torch.cuda.is_available() else "cpu",
             token = os.getenv("HF_ACCESS_TOKEN"),
+            top_k=None,
         )
 
         logger.info("processing models warmup...")
@@ -57,7 +58,7 @@ async def lifespan(app: FastAPI):
                         {"role": "system", "content": "You are a helpful assistant."},
                         {"role": "user", "content": "Hello, Ollama!"},
                     ],
-                    keep_alive="30m"
+                    keep_alive=-1
                 )
             global_bielik_model("test")
             logger.info("processing models ok...")
