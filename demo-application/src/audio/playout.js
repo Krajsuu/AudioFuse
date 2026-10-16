@@ -5,8 +5,8 @@ export function createPlayout(){
     let nextTime = 0;
 
     function push(arrayBuffer){
-        const int16 = Int16Array(arrayBuffer);
-        const float32 = Float32Array(int16.length);
+        const int16 = new Int16Array(arrayBuffer);
+        const float32 = new Float32Array(int16.length);
         for(let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768;
 
         const buffer = ctx.createBuffer(1, float32.length, SAMPLE_RATE);
