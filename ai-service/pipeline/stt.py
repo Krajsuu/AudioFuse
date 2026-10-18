@@ -1,5 +1,8 @@
+import os
 import numpy as np
 from typing import List, Dict, Tuple
+
+STT_VAD = os.getenv("STT_VAD", "0") == "1"
 
 class STTEngine:
     def __init__(self, whisper_model):
@@ -12,7 +15,7 @@ class STTEngine:
         segments, _ =self.whisper_model.transcribe(
             audio,
             language="pl",
-            vad_filter = True,
+            vad_filter = STT_VAD,
             initial_prompt="skurwysynie",
             max_new_tokens= int(duration*8) + 20,
             beam_size=8,

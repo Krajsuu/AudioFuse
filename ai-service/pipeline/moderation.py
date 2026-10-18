@@ -12,6 +12,7 @@ OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
 MODERATION_MODE = os.getenv("MODERATION_MODE", "bielik")
 MODERATION_MODES = ("bielik", "llm", "hybrid")
 MAX_WINDOW_WORDS = int(os.getenv("MAX_WINDOW_WORDS", "3"))
+MUTE_PAD_SECONDS = float(os.getenv("MUTE_PAD_SECONDS", "0.12"))
 
 SYSTEM_PROMPT = (
     "Jesteś filtrem treści do cenzurowania nagrań audio. Dostajesz transkrypcję wypowiedzi. "
@@ -181,11 +182,13 @@ class BielikGuard:
 
     @staticmethod
     def _mute_range(audio_bytes: bytearray, start_sec: float, end_sec: float):
-        start_byte = int(start_sec * 32000)
-        end_byte = int(end_sec * 32000)
+        start_byte = max(0, int((start_sec - MUTE_PAD_SECONDS) * 32000))
+        end_byte = min(len(audio_bytes), int((end_sec + MUTE_PAD_SECONDS) * 32000))
+
+        if end_byte <= start_byte:
+            return
 
         start_byte -= start_byte % 2
         end_byte -= end_byte % 2
 
-        for i in range(start_byte, min(end_byte, len(audio_bytes))):
-            audio_bytes[i] = 0
+        audio_bytes[start_byte:end_byte] = bytes(end_byte - start_byte)
