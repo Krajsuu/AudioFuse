@@ -22,24 +22,45 @@ export default function AdminDashboard() {
         return () => { cancelled = true;};
     }, [token, logout, navigate])
 
-    if (error) return <p>{error}</p>;
-    if (!statistics) return <p>Ładowanie...</p>;
-    if (statistics.numberOfSessions === 0) return <p>Brak sesji.</p>;
+    if (error) return <p className="state error">{error}</p>;
+    if (!statistics) return <p className="state">Ładowanie...</p>;
+    if (statistics.numberOfSessions === 0) return <p className="state">Brak sesji.</p>;
+
+    const categories = Object.entries(statistics.categories);
+    const max = Math.max(...categories.map(([, count]) => count));
 
     return (
         <div>
             <h1>Statystyki</h1>
-            <ul>
-                <li>Ilość sesji: {statistics.numberOfSessions}</li>
-                <li>Procent ocenzurowanych: {statistics.percentCensored.toFixed(1)}%</li>
-                <li>Średnie opóźnienie: {statistics.avgLatencyMs.toFixed(0)} ms</li>
-            </ul>
-            <h2>Kategorie</h2>
-            <ul>
-                {Object.entries(statistics.categories).map(([name, count]) => (
-                    <li key={name}>{name}: {count}</li>
-                ))}
-            </ul>
+            <div className="stats">
+                <div className="card stat">
+                    <div className="stat-value">{statistics.numberOfSessions}</div>
+                    <div className="stat-label">Sesje</div>
+                </div>
+                <div className="card stat">
+                    <div className="stat-value">{statistics.percentCensored.toFixed(1)}%</div>
+                    <div className="stat-label">Sesje z flagą cenzury</div>
+                </div>
+                <div className="card stat">
+                    <div className="stat-value">{statistics.avgLatencyMs.toFixed(0)} ms</div>
+                    <div className="stat-label">Średnie opóźnienie</div>
+                </div>
+            </div>
+            <div className="card">
+                <h2>Kategorie</h2>
+                {categories.length === 0
+                    ? <p className="muted">Brak oflagowanych kategorii.</p>
+                    : categories.map(([name, count]) => (
+                        <div key={name} className="bar-row">
+                            <span className="bar-name">{name}</span>
+                            <div className="bar-track">
+                                <div className="bar-fill" style={{ width: `${(count / max) * 100}%` }} />
+                            </div>
+                            <span className="bar-count">{count}</span>
+                        </div>
+                    ))
+                }
+            </div>
         </div>
     )
 }

@@ -1,4 +1,4 @@
-import {Link, Outlet, useNavigate} from 'react-router-dom'
+import { NavLink, Link, Outlet, useNavigate} from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
 export default function Layout(){
@@ -10,24 +10,33 @@ export default function Layout(){
         navigate("/");
     }
         
-    
     return (
         <>
-            <nav>
-                <Link to="/">Start</Link>
-                {!user && (<>
-                    {" | "} <Link to="/login">Logowanie</Link>
-                    {" | "} <Link to="/register">Rejestracja</Link>
-                </>)}
-                {user && (<>
-                    {" | "} <Link to="/demo">Demo</Link>
-                    {" | "} <Link to="/history">Historia</Link>
-                    {user.role === "ROLE_ADMIN" && (<>{" | "}<Link to="/admin/dashboard">Panel</Link></>)}
-                    {" | "} <span>{user.sub}</span>
-                    <button onClick={handleLogout}>Wyloguj</button>
-                </>)}
-            </nav>
-            <Outlet />
+            <header>
+                <nav>
+                    <Link to="/" className="brand">AudioFuse</Link>
+                    <div className="nav-links">
+                        {!user && (<>
+                            <NavLink to="/login">Logowanie</NavLink>
+                            <NavLink to="/register">Rejestracja</NavLink>
+                        </>)}
+                        {user && (<>
+                            <NavLink to="/demo">Demo</NavLink>
+                            <NavLink to="/history">Historia</NavLink>
+                            {user.role === "ROLE_ADMIN" && <NavLink to="/admin/dashboard">Panel</NavLink>}
+                        </>)}
+                    </div>
+                    {user && (
+                        <div className="nav-user">
+                            <span>{user.sub}</span>
+                            <button className="btn" onClick={handleLogout}>Wyloguj</button>
+                        </div>
+                    )}
+                </nav>
+            </header>
+            <main>
+                <Outlet />
+            </main>
         </>
     )
 }

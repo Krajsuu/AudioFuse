@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import * as authApi from "../api/auth";
 
 export default function Register() {
@@ -19,13 +20,16 @@ export default function Register() {
     }
 
     return (
-        <form onSubmit={handleSubmit}>
-            <h1>Rejestracja konta</h1>
-            <input value={email} placeholder="E-mail" onChange={(e) => setEmail(e.target.value)}/>
-            <input type="password" value={password} placeholder="Hasło" onChange={(e) => setPassword(e.target.value)} />
-            <button type="submit">Rejestruj</button>
-            {error && <p>{error}</p>}
-            {success && <p>Rejestracja udana! Potwierdz zalozenie konta na podanym emailu</p>}
-        </form>
+        <div className="card form-card">
+            <form className="form" onSubmit={handleSubmit}>
+                <h1>Rejestracja konta</h1>
+                <input className="input" value={email} placeholder="E-mail" onChange={(e) => setEmail(e.target.value)}/>
+                <input className="input" type="password" value={password} placeholder="Hasło" onChange={(e) => setPassword(e.target.value)} />
+                <button className="btn btn-primary" type="submit">Zarejestruj</button>
+                {error && <p className="error">{error}</p>}
+                {success && <p className="muted">Rejestracja udana! Potwierdź założenie konta na podanym adresie e-mail.</p>}
+                <p className="muted form-link">Masz już konto? <Link to="/login">Zaloguj się</Link></p>
+            </form>
+        </div>
     )
 }

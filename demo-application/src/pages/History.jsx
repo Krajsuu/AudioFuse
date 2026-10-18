@@ -22,23 +22,34 @@ export default function History() {
         return () => { cancelled = true; };
     }, [token, logout, navigate]);
 
-    if (error) return <p>{error}</p>;
-    if (!sessions) return <p>Ładowanie...</p>;
-    if (sessions.length === 0) return <p>Brak sesji.</p>;
+    if (error) return <p className="state error">{error}</p>;
+    if (!sessions) return <p className="state">Ładowanie...</p>;
+    if (sessions.length === 0) return <p className="state">Brak sesji.</p>;
+
+    const sorted = [...sessions].sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt));
 
     return (
-        <table>
-            <thead><tr><th>Data</th><th>Czas</th><th>Cenzura</th><th>Kategorie</th></tr></thead>
-            <tbody>
-                {sessions.map((s) => (
-                    <tr key={s.id}>
-                        <td>{new Date(s.startedAt).toLocaleString()}</td>
-                        <td>{s.durationSeconds} s</td>
-                        <td>{s.wasCensored ? "tak" : "nie"}</td>
-                        <td>{s.flaggedCategories.join(", ")}</td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
+        <div>
+            <h1>Historia sesji</h1>
+            <div className="card table-card">
+                <table className="table">
+                    <thead><tr><th>Data</th><th>Czas</th><th>Cenzura</th><th>Kategorie</th></tr></thead>
+                    <tbody>
+                        {sorted.map((s) => (
+                            <tr key={s.id}>
+                                <td>{new Date(s.startedAt).toLocaleString("pl-PL")}</td>
+                                <td>{s.durationSeconds} s</td>
+                                <td>
+                                    <span className={s.wasCensored ? "badge badge-danger" : "badge badge-ok"}>
+                                        {s.wasCensored ? "tak" : "nie"}
+                                    </span>
+                                </td>
+                                <td>{s.flaggedCategories.map((c) => <span key={c} className="badge">{c}</span>)}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     );
 }
