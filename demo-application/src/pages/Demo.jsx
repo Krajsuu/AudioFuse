@@ -75,7 +75,9 @@ export default function Demo() {
         } catch (e) {
             console.error(e);
             reset();
-            setError("Nie udalo sie rozpoczac nagrywania (sprawdz zgode na mikrofon i polaczenie z serwerem)");
+            setError(e.message === "Nie udalo sie polaczyc"
+                ? "Nie udalo sie polaczyc z serwerem. Sesja mogla wygasnac, zaloguj sie ponownie."
+                : "Nie udalo sie wlaczyc mikrofonu (sprawdz zgode w przegladarce)");
         }
     }
 

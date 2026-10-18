@@ -4,7 +4,7 @@ import { useAuth } from "../auth/useAuth";
 import * as sessionsApi from "../api/sessions";
 
 export default function AdminDashboard() {
-    const {token, logout} = useAuth();
+    const {token, expireSession} = useAuth();
     const [error, setError] = useState("");
     const [statistics, setStatistics] = useState(null);
     const navigate = useNavigate();
@@ -15,12 +15,12 @@ export default function AdminDashboard() {
             .then((data) => {if(!cancelled) setStatistics(data)})
             .catch((e) => {
                 if(cancelled) return;
-                if (e.status === 401) { logout(); navigate("/login"); }
+                if (e.status === 401) { expireSession(); navigate("/login"); }
                 else if (e.status === 403) { navigate("/"); }
                 else setError("Nie udało się pobrać statystyk.");
             });
         return () => { cancelled = true;};
-    }, [token, logout, navigate])
+    }, [token, expireSession, navigate])
 
     if (error) return <p className="state error">{error}</p>;
     if (!statistics) return <p className="state">Ładowanie...</p>;

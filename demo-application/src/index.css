@@ -229,6 +229,20 @@ header nav {
   font-size: 15px;
 }
 
+.banner {
+  background: var(--danger-bg);
+  color: #fff;
+  padding: 10px 16px;
+  text-align: center;
+  font-size: 15px;
+}
+
+.banner a {
+  color: #fff;
+  font-weight: 600;
+  margin-left: 8px;
+}
+
 .recorder {
   margin-top: 24px;
   display: flex;

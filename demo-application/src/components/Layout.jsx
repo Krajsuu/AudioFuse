@@ -2,7 +2,7 @@ import { NavLink, Link, Outlet, useNavigate} from 'react-router-dom'
 import { useAuth } from '../auth/useAuth'
 
 export default function Layout(){
-    const {user, logout} = useAuth();
+    const {user, expired, logout} = useAuth();
     const navigate = useNavigate();
 
     function handleLogout(){
@@ -34,6 +34,11 @@ export default function Layout(){
                     )}
                 </nav>
             </header>
+            {expired && !user && (
+                <div className="banner">
+                    Sesja wygasła, zostałeś wylogowany. <Link to="/login">Zaloguj się ponownie</Link>
+                </div>
+            )}
             <main>
                 <Outlet />
             </main>

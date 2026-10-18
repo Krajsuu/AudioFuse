@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import * as sessionsApi from "../api/sessions";
 
 export default function History() {
-    const {token, logout} = useAuth();
+    const {token, expireSession} = useAuth();
     const [error, setError] = useState("");
     const [sessions, setSessions] = useState(null);
 
@@ -16,11 +16,11 @@ export default function History() {
             .then((data) => { if (!cancelled) setSessions(data.sessions); })
             .catch((e) => {
                 if (cancelled) return;
-                if (e.status === 401) { logout(); navigate("/login"); }
+                if (e.status === 401) { expireSession(); navigate("/login"); }
                 else setError("Nie udało się pobrać historii.");
             });
         return () => { cancelled = true; };
-    }, [token, logout, navigate]);
+    }, [token, expireSession, navigate]);
 
     if (error) return <p className="state error">{error}</p>;
     if (!sessions) return <p className="state">Ładowanie...</p>;
