@@ -2,7 +2,12 @@ import os
 import numpy as np
 from typing import List, Dict, Tuple
 
+
 STT_VAD = os.getenv("STT_VAD", "0") == "1"
+STT_LANGUAGE = os.getenv("STT_LANGUAGE", "pl")
+STT_BEAM_SIZE = int(os.getenv("STT_BEAM_SIZE", "5"))
+STT_TEMPERATURE = float(os.getenv("STT_TEMPERATURE", "0.0"))
+STT_INITIAL_PROMPT = os.getenv("STT_INITIAL_PROMPT", "") or None
 
 class STTEngine:
     def __init__(self, whisper_model):
@@ -14,13 +19,13 @@ class STTEngine:
         duration = audio.shape[0] / self.sample_rate
         segments, _ =self.whisper_model.transcribe(
             audio,
-            language="pl",
+            language=STT_LANGUAGE,
             vad_filter = STT_VAD,
-            initial_prompt="skurwysynie",
+            initial_prompt=STT_INITIAL_PROMPT,
             max_new_tokens= int(duration*8) + 20,
-            beam_size=8,
+            beam_size=STT_BEAM_SIZE,
             word_timestamps=True,
-            temperature=0.0
+            temperature=STT_TEMPERATURE
         )
 
         words_data = []
