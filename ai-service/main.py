@@ -13,6 +13,9 @@ from faster_whisper import WhisperModel
 from transport.grpc_server import serve_grpc, GRPC_PORT
 from transport.rest_api import API_PORT, router
 from pipeline.moderation import OLLAMA_MODEL, OLLAMA_HOST
+from pipeline.stt import STT_BEAM_SIZE, STT_INITIAL_PROMPT, STT_LANGUAGE, STT_TEMPERATURE, STT_VAD
+
+STT_MODEL = os.getenv("STT_MODEL", "large-v3")
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +32,12 @@ async def lifespan(app: FastAPI):
     logger.info(f"[lifespan] AI Models loading...")
     try:
         whisper_compute_type = "float16" if torch.cuda.is_available() else "int8"
+        logger.info(
+            f"[lifespan] STT: model={STT_MODEL} beam={STT_BEAM_SIZE} temperature={STT_TEMPERATURE} "
+            f"initial_prompt={STT_INITIAL_PROMPT!r} vad={STT_VAD} language={STT_LANGUAGE}"
+        )
         global_whisper = WhisperModel(
-            "large-v2",
+            STT_MODEL,
             device="cuda" if torch.cuda.is_available() else "cpu",
             compute_type=whisper_compute_type
         )
@@ -45,6 +52,7 @@ async def lifespan(app: FastAPI):
             model="speakleash/Bielik-Guard-0.5B-v1.1",
             device="cuda" if torch.cuda.is_available() else "cpu",
             token = os.getenv("HF_ACCESS_TOKEN"),
+            top_k=None,
         )
 
         logger.info("processing models warmup...")
@@ -57,7 +65,7 @@ async def lifespan(app: FastAPI):
                         {"role": "system", "content": "You are a helpful assistant."},
                         {"role": "user", "content": "Hello, Ollama!"},
                     ],
-                    keep_alive="30m"
+                    keep_alive=-1
                 )
             global_bielik_model("test")
             logger.info("processing models ok...")

@@ -2,6 +2,7 @@ package com.audiofuse.gateway.security;
 import com.audiofuse.security.JwtUtil;
 import com.audiofuse.security.model.TokenPayload;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -26,6 +27,8 @@ public class JwtAuthenticationFilter implements WebFilter {
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain){
         String token = null;
         String path = exchange.getRequest().getPath().toString();
+
+        if(exchange.getRequest().getMethod() == HttpMethod.OPTIONS) return chain.filter(exchange);
 
         if(path.contains("/api/identity/login") ||
                 path.contains("/api/identity/register") ||

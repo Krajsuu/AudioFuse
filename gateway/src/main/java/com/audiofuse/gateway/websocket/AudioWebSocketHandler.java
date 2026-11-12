@@ -5,6 +5,8 @@ import com.audiofuse.gateway.config.SessionClientConfig;
 import com.audiofuse.grpc.audio.AudioRequest;
 import com.audiofuse.grpc.audio.AudioResponse;
 import com.audiofuse.grpc.audio.AudioStreamServiceGrpc;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.protobuf.ByteString;
 import io.grpc.stub.StreamObserver;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -13,11 +15,13 @@ import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.socket.WebSocketHandler;
 import org.springframework.web.reactive.socket.WebSocketMessage;
 import org.springframework.web.reactive.socket.WebSocketSession;
+import org.springframework.web.util.UriComponentsBuilder;
 import reactor.core.publisher.Mono;
 import reactor.core.publisher.Sinks;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -28,6 +32,7 @@ import java.util.concurrent.atomic.AtomicLong;
 public class AudioWebSocketHandler implements WebSocketHandler {
     private final AudioStreamServiceGrpc.AudioStreamServiceStub audioStub;
     private final WebClient sessionWebClient;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public AudioWebSocketHandler(AudioStreamServiceGrpc.AudioStreamServiceStub audioStub,
                                  WebClient sessionWebClient){
@@ -41,6 +46,8 @@ public class AudioWebSocketHandler implements WebSocketHandler {
         String userId = session.getHandshakeInfo().getHeaders().getFirst("X-User-Id");
         System.out.println("userId = " + userId);
         Instant startedAt= Instant.now();
+        boolean sendTranscripts = "true".equalsIgnoreCase(UriComponentsBuilder
+                .fromUri(session.getHandshakeInfo().getUri()).build().getQueryParams().getFirst("transcripts"));
         Sinks.Many<WebSocketMessage> outputSink = Sinks.many().unicast().onBackpressureBuffer();
 
         AtomicBoolean requestStreamClosed = new AtomicBoolean(false);
@@ -74,6 +81,18 @@ public class AudioWebSocketHandler implements WebSocketHandler {
                 lagSumMs.addAndGet(elapsedMs - audioPositionMs);
                 responses.incrementAndGet();
                 outputSink.tryEmitNext(session.binaryMessage(factory -> factory.wrap(responseBytes)));
+                if (sendTranscripts) {
+                    try {
+                        String json = objectMapper.writeValueAsString(Map.of(
+                                "transcript", audioResponse.getTranscript(),
+                                "wasCensored", audioResponse.getWasCensored(),
+                                "flaggedCategories", audioResponse.getFlaggedCategoriesList()
+                        ));
+                        outputSink.tryEmitNext(session.textMessage(json));
+                    } catch (JsonProcessingException e) {
+                        System.err.println("Nie udało się zserializować transkrypcji: " + e.getMessage());
+                    }
+                }
             }
 
             @Override

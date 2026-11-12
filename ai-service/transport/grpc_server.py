@@ -16,6 +16,7 @@ import prometheus_client
 logger = logging.getLogger(__name__)
 
 GRPC_PORT = os.getenv("GRPC_PORT", "50051")
+STT_ENHANCE = os.getenv("STT_ENHANCE", "1") == "1"
 
 class AudioStreamServicer:
     def __init__(self, whisper_model, vad_model, vad_utils, bielik_pipeline):
@@ -27,11 +28,17 @@ class AudioStreamServicer:
 
         self.stt_engine.transcribe_chunk(wave.Wave_read("assets/test.wav").readframes(wave.Wave_read("assets/test.wav").getnframes()))  # Warmup STT engine
 
-    async def _process_and_yield(self, session_id: str, audio_bytes: bytes):
+    @staticmethod
+    async def _prepare_stt_audio(audio_buffer: SmartAudioBuffer, audio_bytes: bytes) -> bytes | None:
+        if not STT_ENHANCE:
+            return None
+        return await asyncio.to_thread(audio_buffer.enhance_sentence, audio_bytes)
+
+    async def _process_and_yield(self, session_id: str, audio_bytes: bytes, stt_bytes: bytes | None = None):
         segment_seconds = len(audio_bytes) / 32000
 
         t0 = time.perf_counter()
-        words_data, full_text = await asyncio.to_thread(self.stt_engine.transcribe_chunk, audio_bytes)
+        words_data, full_text = await asyncio.to_thread(self.stt_engine.transcribe_chunk, stt_bytes or audio_bytes)
         t1 = time.perf_counter()
         logger.debug(f"[STT] {session_id}: {full_text}")
 
@@ -78,8 +85,8 @@ class AudioStreamServicer:
                 async with self._model_lock:
                     full_sentence_bytes = await audio_buffer.process_chunk(request.audio_chunk)
                     if full_sentence_bytes:
-                        enhanced_bytes = await asyncio.to_thread(audio_buffer.enhance_sentence, full_sentence_bytes)
-                        response = await self._process_and_yield(session_id, enhanced_bytes)
+                        stt_bytes = await self._prepare_stt_audio(audio_buffer, full_sentence_bytes)
+                        response = await self._process_and_yield(session_id, full_sentence_bytes, stt_bytes)
                 if response is not None:
                     yield response
 
@@ -87,7 +94,8 @@ class AudioStreamServicer:
             async with self._model_lock:
                 flushed_bytes = audio_buffer.flush()
                 if flushed_bytes:
-                    response = await self._process_and_yield(session_id, flushed_bytes)
+                    stt_bytes = await self._prepare_stt_audio(audio_buffer, flushed_bytes)
+                    response = await self._process_and_yield(session_id, flushed_bytes, stt_bytes)
             if response is not None:
                 yield response
         except Exception as e:
