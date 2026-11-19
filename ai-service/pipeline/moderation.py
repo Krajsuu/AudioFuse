@@ -145,7 +145,7 @@ class BielikGuard:
             spans.extend(llm_spans)
         return spans
 
-    def process_and_censor(self, full_text: str, words_data: list, audio_bytes: bytearray) -> tuple[bytearray, list[str]]:
+    def process_and_censor(self, full_text: str, words_data: list, audio_bytes: bytearray) -> tuple[bytearray, list[str], bool]:
         t0 = time.perf_counter()
         guard_results = self.bielik_pipeline(full_text)
         flagged_categories = []
@@ -164,17 +164,20 @@ class BielikGuard:
                 is_unsafe = True
 
         if not is_unsafe:
-            return audio_bytes, []
+            return audio_bytes, [], False
 
         normalized_words = [self._normalize(w["word"]) for w in words_data]
         spans = self._find_spans(full_text, normalized_words)
         if spans:
             logger.warning(f"[{self.mode}] Wyciszone fragmenty: {[' '.join(normalized_words[start:end]) for start, end in spans]}")
+        else:
+            logger.warning(f"[{self.mode}] Nie znaleziono fragmentów do wyciszenia, mimo wykrycia nieodpowiednich treści.")
+            return audio_bytes, flagged_categories, False
 
         for start, end in spans:
             self._mute_range(audio_bytes, words_data[start]["start"], words_data[end - 1]["end"])
 
-        return audio_bytes, flagged_categories
+        return audio_bytes, flagged_categories, True
 
     @staticmethod
     def _normalize(word: str) -> str:

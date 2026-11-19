@@ -43,7 +43,7 @@ class AudioStreamServicer:
         logger.debug(f"[STT] {session_id}: {full_text}")
 
         mutable_audio = bytearray(audio_bytes)
-        censored_audio, flagged_categories = await asyncio.to_thread(
+        censored_audio, flagged_categories, was_censored = await asyncio.to_thread(
             self.moderator.process_and_censor, full_text, words_data, mutable_audio
         )
         t2 = time.perf_counter()
@@ -57,15 +57,15 @@ class AudioStreamServicer:
         MODERATION_SECONDS.observe(t2 - t1)
         REALTIME_FACTOR.observe((t2 - t0) / segment_seconds)
         SEGMENTS_TOTAL.inc()
-        for category in flagged_categories:
-           CENSORED_TOTAL.labels(category=category).inc()
+        if was_censored:
+            for category in flagged_categories:
+               CENSORED_TOTAL.labels(category=category).inc()
 
         return audio_pb2.AudioResponse(
             session_id=session_id,
             processed_chunk=bytes(censored_audio),
             transcript=full_text,
-            is_speech_detected=True,
-            was_censored=len(flagged_categories) > 0,
+            was_censored=was_censored,
             flagged_categories=flagged_categories,
         )
 
