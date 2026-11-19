@@ -5,6 +5,7 @@ import torch
 import logging
 
 API_PORT = int(os.getenv("API_PORT", 8000))
+AI_SERVICE_HOST = os.getenv("AI_SERVICE_HOST", "localhost")
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ai", tags=["Health & Status"])
 
@@ -29,6 +30,8 @@ async def health(request : Request) -> JSONResponse:
                 "status": "NOT READY",
                 "service": "AudioFuse AI",
                 "CUDA" : torch.cuda.is_available(),
+                "host": AI_SERVICE_HOST,
+                "port": API_PORT,
                 "message": "Nie wszystkie modele sa jeszcze do pracy. Moze trwac ich ladowanie..."
             }
         )

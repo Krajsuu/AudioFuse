@@ -11,8 +11,9 @@ import prometheus_client
 from transformers import pipeline
 from faster_whisper import WhisperModel
 from transport.grpc_server import serve_grpc, GRPC_PORT
-from transport.rest_api import API_PORT, router
+from transport.rest_api import API_PORT, router, AI_SERVICE_HOST
 from pipeline.moderation import OLLAMA_MODEL, OLLAMA_HOST
+from py_eureka_client import eureka_client
 from pipeline.stt import STT_BEAM_SIZE, STT_INITIAL_PROMPT, STT_LANGUAGE, STT_TEMPERATURE, STT_VAD
 
 STT_MODEL = os.getenv("STT_MODEL", "large-v3")
@@ -74,6 +75,19 @@ async def lifespan(app: FastAPI):
 
         asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_model))
         app.state.models_loaded = True
+
+        await eureka_client.init_async(
+            eureka_server=os.getenv("EUREKA_SERVICE_URL", "http://localhost:8761/eureka"),
+            app_name="ai-service",
+            instance_host=AI_SERVICE_HOST,
+            instance_port=int(GRPC_PORT),
+            health_check_url=f"http://{AI_SERVICE_HOST}:{API_PORT}/api/ai/health",
+            status_page_url=f"http://{AI_SERVICE_HOST}:{API_PORT}/api/ai/health",
+            metadata={"httpPort": str(API_PORT)},
+            renewal_interval_in_secs=10,
+            duration_in_secs=30,
+        )
+
         yield
     except Exception as e:
         logger.error(f"Krytyczny błąd podczas ładowania modeli: {e}")

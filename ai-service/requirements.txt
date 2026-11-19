@@ -18,3 +18,4 @@ grpcio-tools
 faster-whisper
 ollama
 prometheus-client
+py_eureka_client
