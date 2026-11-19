@@ -16,13 +16,13 @@ spring:
     properties:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
-        default-schema: session
+        default_schema: session
         hbm2ddl:
           create_namespaces: true
   flyway:
     enabled: false
     schemas: session
-    default-schema: session
+    default_schema: session
   rabbitmq:
     host: ${RABBITMQ_HOST:rabbitmq}
     port: ${RABBITMQ_PORT:5672}
