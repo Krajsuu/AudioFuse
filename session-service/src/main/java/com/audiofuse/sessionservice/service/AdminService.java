@@ -3,7 +3,6 @@ package com.audiofuse.sessionservice.service;
 import com.audiofuse.sessionservice.DTO.AdminStatsResponse;
 import com.audiofuse.sessionservice.DTO.CategoryCount;
 import com.audiofuse.sessionservice.DTO.OverallStats;
-import com.audiofuse.sessionservice.repository.ModerationSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

@@ -2,8 +2,6 @@ package com.audiofuse.sessionservice.service;
 
 import com.audiofuse.sessionservice.DTO.CreateSessionRequest;
 import com.audiofuse.sessionservice.DTO.SessionItem;
-import com.audiofuse.sessionservice.model.ModerationSession;
-import com.audiofuse.sessionservice.repository.ModerationSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
