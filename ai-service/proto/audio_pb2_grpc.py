@@ -3,7 +3,7 @@
 import grpc
 import warnings
 
-import audio_pb2 as audio__pb2
+from proto import audio_pb2 as proto_dot_audio__pb2
 
 GRPC_GENERATED_VERSION = '1.83.1'
 GRPC_VERSION = grpc.__version__
@@ -18,7 +18,7 @@ except ImportError:
 if _version_not_supported:
     raise RuntimeError(
         f'The grpc package installed is at version {GRPC_VERSION},'
-        + ' but the generated code in audio_pb2_grpc.py depends on'
+        + ' but the generated code in proto/audio_pb2_grpc.py depends on'
         + f' grpcio>={GRPC_GENERATED_VERSION}.'
         + f' Please upgrade your grpc module to grpcio>={GRPC_GENERATED_VERSION}'
         + f' or downgrade your generated code using grpcio-tools<={GRPC_VERSION}.'
@@ -36,8 +36,8 @@ class AudioStreamServiceStub:
         """
         self.ProcessAudioStream = channel.stream_stream(
                 '/audiofuse.ai.AudioStreamService/ProcessAudioStream',
-                request_serializer=audio__pb2.AudioRequest.SerializeToString,
-                response_deserializer=audio__pb2.AudioResponse.FromString,
+                request_serializer=proto_dot_audio__pb2.AudioRequest.SerializeToString,
+                response_deserializer=proto_dot_audio__pb2.AudioResponse.FromString,
                 _registered_method=True)
 
 
@@ -55,8 +55,8 @@ def add_AudioStreamServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'ProcessAudioStream': grpc.stream_stream_rpc_method_handler(
                     servicer.ProcessAudioStream,
-                    request_deserializer=audio__pb2.AudioRequest.FromString,
-                    response_serializer=audio__pb2.AudioResponse.SerializeToString,
+                    request_deserializer=proto_dot_audio__pb2.AudioRequest.FromString,
+                    response_serializer=proto_dot_audio__pb2.AudioResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -84,8 +84,8 @@ class AudioStreamService:
             request_iterator,
             target,
             '/audiofuse.ai.AudioStreamService/ProcessAudioStream',
-            audio__pb2.AudioRequest.SerializeToString,
-            audio__pb2.AudioResponse.FromString,
+            proto_dot_audio__pb2.AudioRequest.SerializeToString,
+            proto_dot_audio__pb2.AudioResponse.FromString,
             options,
             channel_credentials,
             insecure,
