@@ -6,7 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -15,25 +15,24 @@ import java.util.UUID;
 @Setter
 @NoArgsConstructor
 public class User {
-
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(unique = true, nullable = false)
+    @Column(nullable = false, unique = true, name="email")
     private String email;
 
-    @Column(nullable = false)
+    @Column(nullable = false, name="password_hash")
     private String passwordHash;
 
+    @Column(nullable = false, name="role")
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private Role role;
 
+    @Column(nullable = false, name="is_enabled")
     private Boolean isEnabled = Boolean.FALSE;
 
     @CreationTimestamp
-    @Column(nullable = false, updatable = false)
-    private Timestamp created_at;
-
+    @Column(nullable = false, name="created_at", updatable = false)
+    private Instant createdAt;
 }
