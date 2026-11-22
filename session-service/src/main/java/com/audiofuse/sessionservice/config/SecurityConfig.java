@@ -14,10 +14,8 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
         http
                 .csrf(csrf -> csrf.disable())
-                .authorizeHttpRequests( auth -> auth
-                        .requestMatchers("/internal/sessions")
-                        .permitAll().anyRequest().permitAll()
-                );
+                // uwierzytelnianie robi gateway (JWT -> nagłówki X-User-*)
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
 
         return http.build();
     }

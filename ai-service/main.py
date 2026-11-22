@@ -14,7 +14,13 @@ from transport.grpc_server import serve_grpc, GRPC_PORT
 from transport.rest_api import API_PORT, router, AI_SERVICE_HOST
 from pipeline.moderation import OLLAMA_MODEL, OLLAMA_HOST
 from py_eureka_client import eureka_client
+from transport.rabbitmq import RabbitMQ, ANALYSIS_REQUESTS_QUEUE, ANALYSIS_REQUESTED_KEY, MODERATION_REQUESTS_QUEUE, MODERATION_REQUESTED_KEY
 from pipeline.stt import STT_BEAM_SIZE, STT_INITIAL_PROMPT, STT_LANGUAGE, STT_TEMPERATURE, STT_VAD
+from workers.analysis import AnalysisWorker
+from pipeline import gpu
+from pipeline.analyzer import FileAnalyzer
+from pipeline.moderation import BielikGuard
+from storage.minio_client import MinioStorage
 
 STT_MODEL = os.getenv("STT_MODEL", "large-v3")
 
@@ -76,6 +82,10 @@ async def lifespan(app: FastAPI):
         asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_model))
         app.state.models_loaded = True
 
+        mq = RabbitMQ()
+        await mq.connect()
+        app.state.mq = mq
+
         await eureka_client.init_async(
             eureka_server=os.getenv("EUREKA_SERVICE_URL", "http://localhost:8761/eureka"),
             app_name="ai-service",
@@ -88,7 +98,24 @@ async def lifespan(app: FastAPI):
             duration_in_secs=30,
         )
 
+        worker = AnalysisWorker(
+            mq=mq,
+            storage=MinioStorage(),
+            analyzer=FileAnalyzer(global_whisper, STT_MODEL),
+            guard=BielikGuard(bielik_pipeline=global_bielik_model),
+            gpu_lock=gpu.LOCK,
+        )
+        app.state.consumers = [
+            asyncio.create_task(mq.consume(ANALYSIS_REQUESTS_QUEUE, ANALYSIS_REQUESTED_KEY, worker.handle)),
+
+        ]
+
         yield
+
+        for task in app.state.consumers:
+            task.cancel()
+        await mq.close()
+        await eureka_client.stop_async()
     except Exception as e:
         logger.error(f"Krytyczny błąd podczas ładowania modeli: {e}")
         raise e

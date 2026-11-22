@@ -6,6 +6,7 @@ from proto import audio_pb2, audio_pb2_grpc
 from pipeline.stt import STTEngine
 from pipeline.moderation import BielikGuard
 from pipeline.buffer import SmartAudioBuffer
+from pipeline import gpu
 import os
 import grpc
 import asyncio
@@ -24,7 +25,10 @@ class AudioStreamServicer:
         self.moderator = BielikGuard(bielik_pipeline=bielik_pipeline, banned_words=[])
         self.vad_model = vad_model
         self.vad_utils = vad_utils
-        self._model_lock = asyncio.Lock()
+        self._model_lock = gpu.LOCK  # wspólna z workerem analizy; streaming ma pierwszeństwo
+        # Silero VAD liczy na CPU i jest współdzielony między sesjami: osobna, lekka blokada,
+        # żeby cięcie na zdania nie czekało na GPU (inaczej każda paczka 100 ms czekałaby na workera)
+        self._vad_lock = asyncio.Lock()
 
         self.stt_engine.transcribe_chunk(wave.Wave_read("assets/test.wav").readframes(wave.Wave_read("assets/test.wav").getnframes()))  # Warmup STT engine
 
@@ -70,6 +74,11 @@ class AudioStreamServicer:
         )
 
 
+    async def _process_sentence(self, session_id: str, audio_buffer: SmartAudioBuffer, sentence: bytes):
+        stt_bytes = await self._prepare_stt_audio(audio_buffer, sentence)  # odszumianie: CPU
+        async with self._model_lock.stream():                               # STT + Bielik: GPU
+            return await self._process_and_yield(session_id, sentence, stt_bytes)
+
     async def ProcessAudioStream(self, request_iterator, context):
         ACTIVE_SESSIONS.inc()
         session_id = "UNKNOWN"
@@ -81,23 +90,14 @@ class AudioStreamServicer:
                 if session_id == "UNKNOWN":
                     session_id = request.session_id
 
-                response = None
-                async with self._model_lock:
+                async with self._vad_lock:
                     full_sentence_bytes = await audio_buffer.process_chunk(request.audio_chunk)
-                    if full_sentence_bytes:
-                        stt_bytes = await self._prepare_stt_audio(audio_buffer, full_sentence_bytes)
-                        response = await self._process_and_yield(session_id, full_sentence_bytes, stt_bytes)
-                if response is not None:
-                    yield response
+                if full_sentence_bytes:
+                    yield await self._process_sentence(session_id, audio_buffer, full_sentence_bytes)
 
-            response = None
-            async with self._model_lock:
-                flushed_bytes = audio_buffer.flush()
-                if flushed_bytes:
-                    stt_bytes = await self._prepare_stt_audio(audio_buffer, flushed_bytes)
-                    response = await self._process_and_yield(session_id, flushed_bytes, stt_bytes)
-            if response is not None:
-                yield response
+            flushed_bytes = audio_buffer.flush()
+            if flushed_bytes:
+                yield await self._process_sentence(session_id, audio_buffer, flushed_bytes)
         except Exception as e:
             ERRORS_TOTAL.inc()
             logger.error(f"[gRPC] Błąd strumienia dla sesji {session_id}: {e}")
@@ -113,9 +113,6 @@ async def serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_
     server = grpc.aio.server(options=[
         ("grpc.max_send_message_length", GRPC_MAX_MESSAGE_LENGTH),
         ("grpc.max_receive_message_length", GRPC_MAX_MESSAGE_LENGTH),
-        # Gateway wysyła keepalive pingi nawet bez aktywnych wywołań, żeby wykrywać
-        # martwe połączenie po restarcie ai-service. Domyślna polityka gRPC uznałaby
-        # to za "ping flood" i zrywała połączenie — trzeba to jawnie zezwolić.
         ("grpc.http2.min_ping_interval_without_data_ms", 10000),
         ("grpc.keepalive_permit_without_calls", 1),
     ])

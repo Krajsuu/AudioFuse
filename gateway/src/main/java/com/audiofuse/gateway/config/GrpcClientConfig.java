@@ -11,10 +11,10 @@ import java.util.concurrent.TimeUnit;
 
 @Configuration
 public class GrpcClientConfig {
-    @Value("${ai.service.host:localhost}")
+    @Value("${ai.grpc.host:localhost}")
     private String aiServiceHost;
 
-    @Value("${ai.service.port:50051}")
+    @Value("${ai.grpc.port:50051}")
     private int aiServicePort;
 
     private static final int GRPC_MAX_MESSAGE_LENGTH = 20 * 1024 * 1024; // 20 MB

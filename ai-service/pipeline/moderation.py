@@ -179,6 +179,47 @@ class BielikGuard:
 
         return audio_bytes, flagged_categories, True
 
+    def find_flags(self, full_text: str, words_data: list) -> tuple[dict, list[dict]]:
+        if not full_text.strip():
+            return {}, []
+        scores = self._score_texts([full_text])[0]
+        unsafe = [label for label, threshold in self.thresholds.items() if scores.get(label, 0) > threshold]
+        if not unsafe or not words_data:
+            return scores, []
+
+        flags = []
+        normalized_words = [self._normalize(w["word"]) for w in words_data]
+        spans = self._find_spans(full_text, normalized_words) if any(l in self.word_labels for l in unsafe) else []
+        span_texts = [" ".join(w["word"] for w in words_data[start:end]) for start, end in spans]
+        span_scores = self._score_texts(span_texts) if span_texts else []
+        for (start, end), text, sc in zip(spans, span_texts, span_scores):
+            category, score = max(((l, sc.get(l, 0)) for l in self.word_labels), key=lambda x: x[1])
+            flags.append({
+                "startS": words_data[start]["start"],
+                "endS": words_data[end - 1]["end"],
+                "text": text,
+                "category": category,
+                "score": round(float(score), 4),
+                "source": "LLM" if self.mode == "llm" else "BIELIK",
+                "action": "MUTE",
+            })
+
+        muted_categories = {f["category"] for f in flags}
+        for label in unsafe:
+            # self-harm (poza word_labels) oraz kategorie słowne, dla których nie znaleziono
+            # konkretnych słów: oznaczenie całego segmentu do decyzji użytkownika, bez wyciszania
+            if label not in self.word_labels or label not in muted_categories:
+                flags.append({
+                    "startS": words_data[0]["start"],
+                    "endS": words_data[-1]["end"],
+                    "text": full_text,
+                    "category": label,
+                    "score": round(float(scores[label]), 4),
+                    "source": "BIELIK",
+                    "action": "FLAG_ONLY",
+                })
+        return scores, flags
+
     @staticmethod
     def _normalize(word: str) -> str:
         return _WORD_CLEAN_RE.sub("", word.lower())

@@ -14,19 +14,16 @@ spring:
         - id: session-service-route
           uri: lb://SESSION-SERVICE
           predicates:
-            - Path=/api/sessions/**, /api/admin/**
+            - Path=/api/admin/**, /api/recordings/**, /api/flags/**
           filters:
             - StripPrefix=1
 
+# Nie "ai.service.*": Spring mapuje zmienną AI_SERVICE_PORT (port HTTP 8000 z .env)
+# na właściwość ai.service.port i nadpisałby nią port gRPC.
 ai:
-  service:
+  grpc:
     host: ${AI_SERVICE_HOST:localhost}
     port: ${GRPC_PORT:50051}
-
-session:
-  service:
-    host: ${SESSION_SERVICE_HOST:session-service}
-    port: ${SESSION_SERVICE_PORT:8085}
 
 eureka:
   client:
