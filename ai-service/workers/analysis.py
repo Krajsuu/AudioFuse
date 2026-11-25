@@ -31,15 +31,16 @@ class AnalysisWorker:
         try:
             path = await asyncio.to_thread(self.storage.download_to_temp, request.bucket, request.objectKey)
             info = await asyncio.to_thread(self.analyzer.probe, path)
+            # dekodowanie raz; prepare wybiera też tryb VAD (patrz FILE_VAD_MIN_SPEECH)
+            audio, config = await asyncio.to_thread(self.analyzer.prepare, path)
             if not info.get("durationS"):
                 # część formatów (np. webm z MediaRecordera) nie ma długości w nagłówku
-                audio = await asyncio.to_thread(self.analyzer.decode, path)
                 info["durationS"] = round(len(audio) / 16000, 3)
-            await self._emit(AnalysisEvent("STARTED", rid, analysisConfig=self.analyzer.config(), **info))
+            await self._emit(AnalysisEvent("STARTED", rid, analysisConfig=config, **info))
 
             # blokada GPU jest brana w _run na każdy krok modelu, nie na cały plik
             loop = asyncio.get_running_loop()
-            await asyncio.to_thread(self._run, path, rid, info.get("durationS"), loop)
+            await asyncio.to_thread(self._run, audio, config["vad"], rid, info.get("durationS"), loop)
 
             processing_s = round(time.perf_counter() - t0, 3)
             await self._emit(AnalysisEvent("COMPLETED", rid, processingS=processing_s))
@@ -51,14 +52,14 @@ class AnalysisWorker:
             if path is not None and os.path.exists(path):
                 os.remove(path)
 
-    def _run(self, path: str, rid: str, duration: float | None, loop: asyncio.AbstractEventLoop):
+    def _run(self, audio, vad: bool, rid: str, duration: float | None, loop: asyncio.AbstractEventLoop):
         """Działa w wątku. Zdarzenia wysyłamy od razu do pętli zdarzeń, żeby panel widział postęp na żywo."""
 
         def emit(event: AnalysisEvent):
             asyncio.run_coroutine_threadsafe(self._emit(event), loop).result()
 
         t_prev = time.perf_counter()
-        for idx, seg in enumerate(self.analyzer.transcribe(path, gpu_step=self.gpu_lock.background)):
+        for idx, seg in enumerate(self.analyzer.transcribe(audio, vad=vad, gpu_step=self.gpu_lock.background)):
             t_stt = time.perf_counter()
             with self.gpu_lock.background():
                 scores, flags = self.guard.find_flags(seg["text"], seg["words"])

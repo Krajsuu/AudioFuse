@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -18,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 
-/** Jednolity format błędów JSON, bez stack trace w odpowiedzi. */
+
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -39,6 +41,16 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> badRequest(Exception e, HttpServletRequest req) {
         log.debug("Nieprawidłowe żądanie {} {}: {}", req.getMethod(), req.getRequestURI(), e.getMessage());
         return build(HttpStatus.BAD_REQUEST, "Nieprawidłowe żądanie", req);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ErrorResponse> notFound(NoResourceFoundException e, HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND, "Nie znaleziono zasobu", req);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> methodNotAllowed(HttpRequestMethodNotSupportedException e, HttpServletRequest req) {
+        return build(HttpStatus.METHOD_NOT_ALLOWED, "Metoda niedozwolona", req);
     }
 
     @ExceptionHandler(Exception.class)

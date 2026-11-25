@@ -1,6 +1,7 @@
 import { jwtDecode } from "jwt-decode";
 import { useCallback, useEffect, useState } from "react";
 import { AuthContext } from "./context"
+import { setUnauthorizedHandler } from "../api/client";
 
 function decodeToken(token){
     try {
@@ -37,6 +38,11 @@ export default function AuthProvider({ children }) {
         setToken(null);
         setExpired(true);
     }, []);
+
+    useEffect(() => {
+        setUnauthorizedHandler(expireSession);
+        return () => setUnauthorizedHandler(null);
+    }, [expireSession]);
 
     useEffect(() => {
         const payload = decodeToken(token);
