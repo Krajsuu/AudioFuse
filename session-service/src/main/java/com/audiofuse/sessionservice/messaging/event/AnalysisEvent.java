@@ -7,7 +7,7 @@ import java.util.UUID;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record AnalysisEvent(
-        String type,                 // STARTED, SEGMENT, PROGRESS, COMPLETED, FAILED, MODERATED
+        String type,                 // STARTED, SEGMENT, PROGRESS, COMPLETED, FAILED, MODERATED, MODERATION_FAILED
         UUID recordingId,
         Double durationS, Integer sampleRate, Integer channels,   // STARTED
         Map<String, Object> analysisConfig,                       // STARTED
@@ -15,5 +15,5 @@ public record AnalysisEvent(
         Double progress,                                          // PROGRESS
         Double processingS,                                       // COMPLETED
         String error,                                             // FAILED
-        String objectKey, Long sizeBytes                          // MODERATED
+        UUID versionId, String objectKey, Long sizeBytes          // MODERATED, MODERATION_FAILED
 ) {}

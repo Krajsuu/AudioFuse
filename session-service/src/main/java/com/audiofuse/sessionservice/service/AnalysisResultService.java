@@ -5,6 +5,7 @@ import com.audiofuse.sessionservice.messaging.event.FlagPayload;
 import com.audiofuse.sessionservice.messaging.event.SegmentPayload;
 import com.audiofuse.sessionservice.model.*;
 import com.audiofuse.sessionservice.repository.FlagRepository;
+import com.audiofuse.sessionservice.repository.ModeratedVersionRepository;
 import com.audiofuse.sessionservice.repository.RecordingRepository;
 import com.audiofuse.sessionservice.repository.RecordingStatsRepository;
 import com.audiofuse.sessionservice.repository.SegmentRepository;
@@ -28,6 +29,7 @@ public class AnalysisResultService {
     private final FlagRepository flags;
     private final RecordingStatsRepository stats;
     private final StatsService statsService;
+    private final ModeratedVersionRepository moderatedVersions;
 
     @Transactional
     public void started(AnalysisEvent e) {
@@ -103,6 +105,34 @@ public class AnalysisResultService {
             r.setStatus(RecordingStatus.FAILED);
             r.setErrorMessage(truncate(error, 2000));
         });
+    }
+
+    @Transactional
+    public void moderated(UUID versionId, String objectKey, Long sizeBytes) {
+        findVersion(versionId).ifPresent(v -> {
+            v.setObjectKey(objectKey);
+            v.setSizeBytes(sizeBytes);
+            v.setModerationStatus(ModerationStatus.DONE);
+            v.setError(null);
+        });
+    }
+
+    @Transactional
+    public void moderationFailed(UUID versionId, String error) {
+        findVersion(versionId).ifPresent(v -> {
+            v.setModerationStatus(ModerationStatus.FAILED);
+            v.setError(truncate(error, 2000));
+        });
+    }
+
+    private Optional<ModeratedVersion> findVersion(UUID versionId) {
+        if (versionId == null) {
+            log.warn("Zdarzenie moderacji bez versionId");
+            return Optional.empty();
+        }
+        Optional<ModeratedVersion> v = moderatedVersions.findById(versionId);
+        if (v.isEmpty()) log.warn("Zdarzenie dla nieistniejącej wersji moderowanej {} (usunięta?)", versionId);
+        return v;
     }
 
     private Optional<Recording> find(UUID id) {

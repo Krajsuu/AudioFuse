@@ -21,6 +21,7 @@ from pipeline import gpu
 from pipeline.analyzer import FileAnalyzer
 from pipeline.moderation import BielikGuard
 from storage.minio_client import MinioStorage
+from workers.moderation import ModerationWorker
 
 STT_MODEL = os.getenv("STT_MODEL", "large-v3")
 
@@ -98,16 +99,19 @@ async def lifespan(app: FastAPI):
             duration_in_secs=30,
         )
 
+        storage = MinioStorage()
         worker = AnalysisWorker(
             mq=mq,
-            storage=MinioStorage(),
+            storage=storage,
             analyzer=FileAnalyzer(global_whisper, STT_MODEL),
             guard=BielikGuard(bielik_pipeline=global_bielik_model),
             gpu_lock=gpu.LOCK,
         )
+        moderationWorker = ModerationWorker(mq, storage)
+
         app.state.consumers = [
             asyncio.create_task(mq.consume(ANALYSIS_REQUESTS_QUEUE, ANALYSIS_REQUESTED_KEY, worker.handle)),
-
+            asyncio.create_task(mq.consume(MODERATION_REQUESTS_QUEUE, MODERATION_REQUESTED_KEY, moderationWorker.handle)),
         ]
 
         yield

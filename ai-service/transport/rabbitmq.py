@@ -13,8 +13,6 @@ ANALYSIS_REQUESTED_KEY = "analysis.requested"
 MODERATION_REQUESTED_KEY = "moderation.requested"
 ANALYSIS_EVENT_KEY = "analysis.event"
 
-# Topologia identyczna z session-service (RabbitMQConfig): odrzucone wiadomości trafiają
-# przez analysis.dlx do kolejki <nazwa>.dlq. Argumenty kolejek muszą się zgadzać po obu stronach.
 DLX = "analysis.dlx"
 DLQ_SUFFIX = ".dlq"
 

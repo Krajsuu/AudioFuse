@@ -126,7 +126,9 @@ export default function AnalysisPanel() {
     const apply = useCallback(([d, s]) => { setDetail(d); setSegments(s); setLoadError(null); }, []);
     const load = useCallback(() => fetchAll().then(apply, setLoadError), [fetchAll, apply]);
 
-    const processingNow = isActive(status);
+    const moderationStatus = detail?.moderationStatus ?? "NONE";
+    const moderationPending = moderationStatus === "PENDING";
+    const processingNow = isActive(status) || moderationPending;
     useEffect(() => {
         let cancelled = false;
         const run = () => fetchAll().then((data) => !cancelled && apply(data), (e) => !cancelled && setLoadError(e));
@@ -216,8 +218,7 @@ export default function AnalysisPanel() {
         try {
             const blob = await getAudioBlob(token, id, variant);
             const base = recording.originalName.replace(/\.[^.]+$/, "");
-            const ext = recording.originalName.includes(".") ? recording.originalName.split(".").pop() : "wav";
-            saveBlob(blob, variant === "moderated" ? `${base}_zmoderowane.${ext}` : recording.originalName);
+            saveBlob(blob, variant === "moderated" ? `${base}_zmoderowane.mp3` : recording.originalName);
         } catch (e) {
             setActionError(e.status === 404 ? "Ta wersja pliku nie jest jeszcze dostępna." : e.message);
         }
@@ -229,14 +230,9 @@ export default function AnalysisPanel() {
         setNotice("");
         try {
             await moderateRecording(token, id);
-            setNotice("Moderacja została zlecona. Wersja z wyciszeniami pojawi się do pobrania po jej zakończeniu.");
             await load();
         } catch (e) {
-            if (e.status === 404 || e.status === 405) {
-                setNotice("Generowanie wersji z wyciszeniami (moderacja na żądanie) nie jest jeszcze dostępne w backendzie - to etap 4 planu.");
-            } else {
-                setActionError(e.message);
-            }
+            setActionError(e.message);
         } finally {
             setModerating(false);
         }
@@ -457,12 +453,14 @@ export default function AnalysisPanel() {
                         <div className="t-small">
                             <strong>{muteFlags.length}</strong> <span className="secondary">{muteFlags.length === 1 ? "fragment" : "fragmentów"} do wyciszenia · {formatDuration(mutedSeconds)}</span>
                         </div>
-                        <button className="btn btn-primary btn-block" onClick={moderate} disabled={status !== "DONE" || moderating || !muteFlags.length}>
-                            <Icon name="mute" /> {moderating ? "Zlecanie…" : "Zmoderuj nagranie"}
+                        <button className="btn btn-primary btn-block" onClick={moderate} disabled={status !== "DONE" || moderating || moderationPending || !muteFlags.length}>
+                            <Icon name="mute" /> {moderating ? "Zlecanie…" : moderationPending ? "Moderacja w toku…" : detail.moderatedAvailable ? "Zmoderuj ponownie" : "Zmoderuj nagranie"}
                         </button>
                         <button className="btn btn-secondary btn-block" onClick={() => download("moderated")} disabled={!detail.moderatedAvailable}>
                             <Icon name="download" /> Pobierz zmoderowaną wersję
                         </button>
+                        {moderationPending && <span className="t-caption muted">Trwa nakładanie wyciszeń. Przycisk pobierania odblokuje się automatycznie.</span>}
+                        {moderationStatus === "FAILED" && <Alert title="Moderacja nieudana">{detail.moderationError || "Nie udało się utworzyć wersji z wyciszeniami."}</Alert>}
                         {status === "DONE" && !muteFlags.length && <span className="t-caption muted">Brak aktywnych oznaczeń do wyciszenia.</span>}
                     </div>
 

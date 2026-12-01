@@ -4,6 +4,7 @@ import com.audiofuse.sessionservice.DTO.FlagResponse;
 import com.audiofuse.sessionservice.DTO.RecordingDetailResponse;
 import com.audiofuse.sessionservice.DTO.RecordingResponse;
 import com.audiofuse.sessionservice.DTO.SegmentResponse;
+import com.audiofuse.sessionservice.model.ModerationStatus;
 import com.audiofuse.sessionservice.model.Recording;
 import com.audiofuse.sessionservice.repository.FlagRepository;
 import com.audiofuse.sessionservice.repository.ModeratedVersionRepository;
@@ -45,7 +46,8 @@ public class RecordingQueryService {
         return RecordingDetailResponse.from(
                 r,
                 stats.findByRecordingId(recordingId).orElse(null),
-                moderatedVersions.findFirstByRecordingIdOrderByCreatedAtDesc(recordingId).isPresent()
+                moderatedVersions.findFirstByRecordingIdAndModerationStatusOrderByCreatedAtDesc(recordingId, ModerationStatus.DONE).isPresent(),
+                moderatedVersions.findFirstByRecordingIdOrderByCreatedAtDesc(recordingId).orElse(null)
         );
     }
 

@@ -26,7 +26,8 @@ public class AnalysisEventListener {
             case "PROGRESS"  -> results.progress(event.recordingId(), event.progress());
             case "COMPLETED" -> results.completed(event.recordingId(), event.processingS());
             case "FAILED"    -> results.failed(event.recordingId(), event.error());
-            // MODERATED: (wyciszanie na żądanie)
+            case "MODERATED" -> results.moderated(event.versionId(), event.objectKey(), event.sizeBytes());
+            case "MODERATION_FAILED" -> results.moderationFailed(event.versionId(), event.error());
             default -> log.warn("Nieznany typ zdarzenia: {}", event.type());
         }
     }

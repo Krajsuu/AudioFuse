@@ -22,7 +22,7 @@ export default function AuthLayout() {
             <section className="brand-panel">
                 <Logo />
                 <div className="fill" />
-                <span className="chip"><Icon name="sparkles" size={14} /> Whisper + Bielik-Guard</span>
+                <span className="chip"><Icon name="sparkles" size={14} /> System analizy i moderacji</span>
                 <h1 className="t-display" style={{ marginTop: 24, maxWidth: 520 }}>Słuchamy, zanim ktoś usłyszy.</h1>
                 <p className="t-body-lg secondary" style={{ marginTop: 16, maxWidth: 480 }}>
                     Transkrypcja, wykrywanie treści niepożądanych i moderacja nagrań w jednym miejscu.

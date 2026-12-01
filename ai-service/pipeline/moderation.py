@@ -182,7 +182,7 @@ class BielikGuard:
     def find_flags(self, full_text: str, words_data: list) -> tuple[dict, list[dict]]:
         if not full_text.strip():
             return {}, []
-        scores = self._score_texts([full_text])[0]
+        scores = self._score_texts([full_text.lower()])[0]
         unsafe = [label for label, threshold in self.thresholds.items() if scores.get(label, 0) > threshold]
         if not unsafe or not words_data:
             return scores, []

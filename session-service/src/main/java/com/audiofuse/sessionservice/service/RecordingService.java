@@ -1,11 +1,10 @@
 package com.audiofuse.sessionservice.service;
 
 import com.audiofuse.sessionservice.messaging.AnalysingRequestMessage;
+import com.audiofuse.sessionservice.messaging.ModerationQueuedEvent;
+import com.audiofuse.sessionservice.messaging.ModerationRequestMessage;
 import com.audiofuse.sessionservice.messaging.RecordingQueuedEvent;
-import com.audiofuse.sessionservice.model.Recording;
-import com.audiofuse.sessionservice.model.RecordingStatus;
-import com.audiofuse.sessionservice.model.Source;
-import com.audiofuse.sessionservice.model.ModeratedVersion;
+import com.audiofuse.sessionservice.model.*;
 import com.audiofuse.sessionservice.repository.FlagRepository;
 import com.audiofuse.sessionservice.repository.ModeratedVersionRepository;
 import com.audiofuse.sessionservice.repository.RecordingRepository;
@@ -24,10 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.InputStream;
-import java.util.List;
-import java.util.Optional;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -114,7 +110,7 @@ public class RecordingService {
     public void delete(UUID userId, String role, UUID recordingId) {
         Recording r = access.require(userId, role, recordingId);
         List<String> moderatedKeys = moderatedVersions.findByRecordingIdOrderByCreatedAtDesc(recordingId)
-                .stream().map(ModeratedVersion::getObjectKey).toList();
+                .stream().map(ModeratedVersion::getObjectKey).filter(Objects::nonNull).toList();
 
         transactionTemplate.executeWithoutResult(status -> {
             flags.deleteByRecordingId(recordingId);
@@ -141,6 +137,49 @@ public class RecordingService {
         } catch(Exception ignored){
 
         }
+    }
+
+    public ModeratedVersion moderate(UUID userId, String role, UUID recordingId) {
+        return transactionTemplate.execute(status -> {
+            Recording r = access.require(userId, role, recordingId);
+            if (r.getStatus() != RecordingStatus.DONE) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Analiza nagrania nie jest zakończona");
+            }
+            boolean pending = moderatedVersions.findFirstByRecordingIdOrderByCreatedAtDesc(recordingId)
+                    .map(v -> v.getModerationStatus() == ModerationStatus.PENDING).orElse(false);
+            if (pending) throw new ResponseStatusException(HttpStatus.CONFLICT, "Moderacja już trwa");
+
+            List<Flag> toMute = flags.findByRecordingIdAndStatusAndActionOrderByStartSAsc(recordingId, FlagStatus.ACTIVE, FlagAction.MUTE);
+            if(toMute.isEmpty()){
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Brak fragmentów do wyciszenia");
+            }
+
+            ModeratedVersion mv = new ModeratedVersion();
+            mv.setRecording(r);
+            mv.setModerationStatus(ModerationStatus.PENDING);
+            mv.setFlagsSnapshot(toMute.stream().map(f -> Map.<String, Object>of(
+                    "id", f.getId().toString(),
+                    "startS", f.getStartS(),
+                    "endS", f.getEndS(),
+                    "category", f.getCategory())).toList());
+            mv = moderatedVersions.save(mv);
+            List<ModerationRequestMessage.MuteRange> ranges = toMute.stream()
+                    .map(f -> new ModerationRequestMessage.MuteRange(f.getStartS(), f.getEndS())).toList();
+
+
+            events.publishEvent( new ModerationQueuedEvent(
+                    new ModerationRequestMessage(
+                            r.getId(),
+                            mv.getId(),
+                            bucket,
+                            r.getObjectKeyOriginal(),
+                            moderatedBucket,
+                            r.getUserID() + "/" + r.getId() + "/" + mv.getId() + ".mp3",
+                            ranges
+                    ))
+            );
+            return mv;
+        });
     }
 
 }

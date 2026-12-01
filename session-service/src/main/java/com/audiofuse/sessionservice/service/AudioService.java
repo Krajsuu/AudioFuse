@@ -1,6 +1,7 @@
 package com.audiofuse.sessionservice.service;
 
 import com.audiofuse.sessionservice.model.ModeratedVersion;
+import com.audiofuse.sessionservice.model.ModerationStatus;
 import com.audiofuse.sessionservice.model.Recording;
 import com.audiofuse.sessionservice.repository.ModeratedVersionRepository;
 import io.minio.GetObjectArgs;
@@ -51,11 +52,11 @@ public class AudioService {
         String key;
         String fileName;
         if (variant == Variant.MODERATED) {
-            ModeratedVersion v = moderatedVersions.findFirstByRecordingIdOrderByCreatedAtDesc(recordingId)
+            ModeratedVersion v = moderatedVersions.findFirstByRecordingIdAndModerationStatusOrderByCreatedAtDesc(recordingId, ModerationStatus.DONE)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Brak zmoderowanej wersji"));
             bucket = moderatedBucket;
             key = v.getObjectKey();
-            fileName = "moderated_" + r.getOriginalName();
+            fileName = "moderated_" + baseName(r.getOriginalName()) + ".mp3";
         } else {
             bucket = originalBucket;
             key = r.getObjectKeyOriginal();
@@ -101,5 +102,11 @@ public class AudioService {
         }
         if (start >= total || start > end) throw new RangeNotSatisfiable(total);
         return new long[]{start, end};
+    }
+
+    private static String baseName(String name) {
+        if (name == null || name.isBlank()) return "nagranie";
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(0, dot) : name;
     }
 }

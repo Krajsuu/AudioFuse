@@ -30,11 +30,18 @@ public class ModeratedVersion {
     @JoinColumn(name="recording_id", nullable = false)
     private Recording recording;
 
-    @Column(nullable = false, name="object_key")
+    @Column(nullable = false, name="moderation_status", length = 16)
+    @Enumerated(EnumType.STRING)
+    private ModerationStatus moderationStatus;
+
+    @Column(name="object_key")
     private String objectKey;
 
-    @Column(nullable = false, name="size_bytes")
+    @Column(name="size_bytes")
     private Long sizeBytes;
+
+    @Column(columnDefinition = "text")
+    private String error;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, name="flags_snapshot", columnDefinition = "jsonb")

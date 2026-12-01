@@ -1,5 +1,6 @@
 package com.audiofuse.sessionservice.controller;
 
+import com.audiofuse.sessionservice.DTO.ModerationResponse;
 import com.audiofuse.sessionservice.DTO.RecordingDetailResponse;
 import com.audiofuse.sessionservice.DTO.RecordingResponse;
 import com.audiofuse.sessionservice.DTO.SegmentResponse;
@@ -121,5 +122,13 @@ public class RecordingsController {
                        @RequestHeader(value = ROLE, required = false) String role,
                        @PathVariable UUID id) {
         recordingService.delete(userId, role, id);
+    }
+
+    @PostMapping("/{id}/moderate")
+    public ResponseEntity<ModerationResponse> moderate(@RequestHeader(USER) UUID userId,
+                                                       @RequestHeader(value = ROLE, required = false) String role,
+                                                       @PathVariable UUID id) {
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(ModerationResponse.from(recordingService.moderate(userId, role, id), id));
     }
 }
