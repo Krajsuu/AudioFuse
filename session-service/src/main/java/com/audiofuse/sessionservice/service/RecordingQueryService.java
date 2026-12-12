@@ -37,10 +37,6 @@ public class RecordingQueryService {
         return recordings.findByUserID(userId, pageable).map(RecordingResponse::from);
     }
 
-    public Page<RecordingResponse> listAll(Pageable pageable) {
-        return recordings.findAll(pageable).map(RecordingResponse::from);
-    }
-
     public RecordingDetailResponse detail(UUID userId, String role, UUID recordingId) {
         Recording r = access.require(userId, role, recordingId);
         return RecordingDetailResponse.from(

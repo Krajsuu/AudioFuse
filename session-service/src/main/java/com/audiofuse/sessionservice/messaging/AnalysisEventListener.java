@@ -24,7 +24,7 @@ public class AnalysisEventListener {
             case "STARTED"   -> results.started(event);
             case "SEGMENT"   -> results.segment(event.recordingId(), event.segment());
             case "PROGRESS"  -> results.progress(event.recordingId(), event.progress());
-            case "COMPLETED" -> results.completed(event.recordingId(), event.processingS());
+            case "COMPLETED" -> results.completed(event.recordingId(), event.processingS(), event.durationS());
             case "FAILED"    -> results.failed(event.recordingId(), event.error());
             case "MODERATED" -> results.moderated(event.versionId(), event.objectKey(), event.sizeBytes());
             case "MODERATION_FAILED" -> results.moderationFailed(event.versionId(), event.error());

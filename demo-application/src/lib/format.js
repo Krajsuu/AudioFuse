@@ -18,6 +18,14 @@ export const STATUSES = {
     FAILED: { label: "Błąd", cls: "status-failed" },
 };
 
+export const SOURCES = {
+    UPLOAD: { label: "Wgrany plik", icon: "file" },
+    STREAM: { label: "Nagranie z mikrofonu", icon: "mic" },
+    LIVE: { label: "Radio na żywo", icon: "radio" },
+};
+export const sourceLabel = (s) => SOURCES[s]?.label ?? "Wgrany plik";
+export const sourceIcon = (s) => SOURCES[s]?.icon ?? "file";
+
 export const isActive = (status) => status === "UPLOADED" || status === "QUEUED" || status === "PROCESSING";
 
 export function formatTime(seconds, withTenths = false) {
@@ -32,9 +40,10 @@ export function formatTime(seconds, withTenths = false) {
 export function formatDuration(seconds) {
     if (seconds == null) return "—";
     if (seconds < 60) return `${seconds.toFixed(1).replace(".", ",")} s`;
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = Math.round(seconds % 60);
+    const total = Math.round(seconds);
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
     return h ? `${h} h ${m} min` : `${m} min ${s} s`;
 }
 

@@ -15,3 +15,5 @@ Thumbs.db
 *.log
 .venv
 __pycache__/
+tls/certs/
+.claude

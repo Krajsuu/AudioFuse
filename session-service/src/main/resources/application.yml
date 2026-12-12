@@ -25,6 +25,7 @@ spring:
     # baza z tabelami utworzonymi wcześniej przez Hibernate: oznacz jako wersję 1 zamiast wykonywać V1
     baseline-on-migrate: true
     baseline-version: 1
+    out-of-order: true
   rabbitmq:
     host: ${RABBITMQ_HOST:rabbitmq}
     port: ${RABBITMQ_PORT:5672}
@@ -59,3 +60,9 @@ eureka:
 management:
   server.port: ${PROMETHEUS_PORT:9081}
   endpoints.web.exposure.include: prometheus,health
+
+admin:
+  stats:
+    timezone: ${STATS_TIMEZONE:Europe/Warsaw}
+  prometheus:
+    url: ${PROMETHEUS_URL:http://prometheus:9090}

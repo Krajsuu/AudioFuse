@@ -25,7 +25,7 @@ public class FlagService {
         if (status == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pole status jest wymagane (ACTIVE/DISMISSED)");
         }
-        Flag f = (RecordingAccess.isAdmin(role) ? flags.findById(flagId) : flags.findByIdAndRecordingUserID(flagId, userId))
+        Flag f = flags.findByIdAndRecordingUserID(flagId, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Nie znaleziono oznaczenia"));
         if (f.getRecording().getStatus() != RecordingStatus.DONE) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Analiza nagrania nie jest zakończona");

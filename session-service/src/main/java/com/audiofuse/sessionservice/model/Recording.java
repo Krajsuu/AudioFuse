@@ -63,8 +63,11 @@ public class Recording {
     @Column(name="error_message", length=2000)
     private String errorMessage;
 
-    @Column(nullable = false, name="object_key_original")
+    @Column(name="object_key_original")
     private String objectKeyOriginal;
+
+    @Column(name="stream_url", length = 2048)
+    private String streamUrl;
 
     @CreationTimestamp
     @Column(nullable = false, name="created_at", updatable = false)

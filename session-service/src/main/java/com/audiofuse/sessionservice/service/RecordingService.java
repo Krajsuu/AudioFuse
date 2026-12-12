@@ -93,6 +93,7 @@ public class RecordingService {
     public Recording reanalyze(UUID userId, String role, UUID recordingId) {
         return transactionTemplate.execute(status -> {
             Recording r = access.require(userId, role, recordingId);
+            requireAudio(r);
             if (r.getStatus() == RecordingStatus.QUEUED || r.getStatus() == RecordingStatus.PROCESSING) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Analiza nagrania już trwa");
             }
@@ -120,8 +121,14 @@ public class RecordingService {
             recordings.deleteById(recordingId);
         });
 
-        removeQuietly(bucket, r.getObjectKeyOriginal());
+        if (r.getObjectKeyOriginal() != null) removeQuietly(bucket, r.getObjectKeyOriginal());
         moderatedKeys.forEach(key -> removeQuietly(moderatedBucket, key));
+    }
+
+    private static void requireAudio(Recording r) {
+        if (r.getObjectKeyOriginal() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Sesja na żywo nie ma zapisanego audio");
+        }
     }
 
     private void removeQuietly(String key) {
@@ -142,6 +149,7 @@ public class RecordingService {
     public ModeratedVersion moderate(UUID userId, String role, UUID recordingId) {
         return transactionTemplate.execute(status -> {
             Recording r = access.require(userId, role, recordingId);
+            requireAudio(r);
             if (r.getStatus() != RecordingStatus.DONE) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Analiza nagrania nie jest zakończona");
             }

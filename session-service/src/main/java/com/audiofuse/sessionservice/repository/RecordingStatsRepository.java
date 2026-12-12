@@ -15,6 +15,9 @@ public interface RecordingStatsRepository extends JpaRepository<RecordingStats, 
     @Query("select coalesce(avg(s.rtf), 0.0) from RecordingStats s")
     double avgRtf();
 
+    @Query("select coalesce(sum(s.mutedS), 0.0) from RecordingStats s")
+    double sumMutedS();
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from RecordingStats s where s.recording.id = :recordingId")
     int deleteByRecordingId(@Param("recordingId") UUID recordingId);

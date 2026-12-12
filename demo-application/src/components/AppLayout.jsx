@@ -11,6 +11,7 @@ const CRUMBS = [
     ["/analysis/new", "Analiza", "Nowa analiza"],
     ["/recordings/:id", "Historia nagrań", "Panel analizy"],
     ["/recordings", "Analiza", "Historia nagrań"],
+    ["/live", "Analiza", "Na żywo"],
     ["/admin/dashboard", "Administracja", "Panel administratora"],
 ];
 
@@ -49,6 +50,7 @@ export default function AppLayout() {
                     <span className="t-overline">Analiza</span>
                     <NavItem to="/dashboard" icon="home">Pulpit</NavItem>
                     <NavItem to="/analysis/new" icon="upload">Nowa analiza</NavItem>
+                    <NavItem to="/live" icon="radio">Na żywo</NavItem>
                     <NavItem to="/recordings" icon="history" count={active.length}>Historia nagrań</NavItem>
                 </nav>
                 {user?.role === "ROLE_ADMIN" && (

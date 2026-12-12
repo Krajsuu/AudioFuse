@@ -37,7 +37,7 @@ logging.basicConfig(
 async def lifespan(app: FastAPI):
     app.state.models_loaded = False
     prometheus_client.start_http_server(9100)
-    logger.info(f"[lifespan] AI Models loading...")
+    logger.info("[lifespan] AI Models loading...")
     try:
         whisper_compute_type = "float16" if torch.cuda.is_available() else "int8"
         logger.info(
@@ -80,7 +80,8 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning(f"Error during model warmup: {e}")
 
-        asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_model))
+        asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_model,
+                                       event_publisher=lambda: getattr(app.state, "mq", None)))
         app.state.models_loaded = True
 
         mq = RabbitMQ()

@@ -47,7 +47,7 @@ class ModerationWorker:
             cond = "+".join(
                 f"between(t,{max(0.0, float(r['startS']) - MUTE_PAD_SECONDS):.3f},{float(r['endS']) + MUTE_PAD_SECONDS:.3f})"
                 for r in ranges)
-            cmd += ["-af", f"volume=enable='{cond}':volume=0"]
+            cmd += ["-af", f"asetnsamples=n=64:p=0,volume=enable='{cond}':volume=0"]
         cmd += ["-vn", "-codec:a", "libmp3lame", "-q:a", "2", out]
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
         if result.returncode != 0:

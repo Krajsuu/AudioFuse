@@ -48,6 +48,9 @@ public class AudioService {
 
     public AudioPart open(UUID userId, String role, UUID recordingId, Variant variant, String rangeHeader) {
         Recording r = access.require(userId, role, recordingId);
+        if (r.getObjectKeyOriginal() == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sesja na żywo nie ma zapisanego audio");
+        }
         String bucket;
         String key;
         String fileName;

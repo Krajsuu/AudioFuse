@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -59,4 +60,8 @@ public class Flag {
 
     @Column(name="dismissed_at")
     private Instant dismissedAt;
+
+    @CreationTimestamp
+    @Column(nullable = false, name="created_at", updatable = false)
+    private Instant createdAt;
 }

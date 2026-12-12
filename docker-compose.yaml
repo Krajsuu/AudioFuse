@@ -1,35 +1,78 @@
+x-java-tls-client: &java-tls-client
+    SPRING_PROFILES_ACTIVE: tls
+    JAVA_TOOL_OPTIONS: -Djavax.net.ssl.trustStore=/tls/truststore.p12 -Djavax.net.ssl.trustStorePassword=changeit -Djavax.net.ssl.trustStoreType=PKCS12
+    RABBITMQ_PORT: "5671"
+
+x-java-tls: &java-tls
+    <<: *java-tls-client
+    TLS_CERT_FILE: /tls/server.crt
+    TLS_KEY_FILE: /tls/server.key
+    TLS_CA_FILE: /tls/ca.crt
+    MINIO_ENDPOINT: https://minio:9000
+
 services:
+    edge:
+        build:
+            context: .
+            dockerfile: edge/Dockerfile
+        container_name: edge
+        ports:
+            - "80:80"
+            - "443:443"
+        volumes:
+            - ./tls/certs/edge.crt:/etc/nginx/tls/edge.crt:ro
+            - ./tls/certs/edge.key:/etc/nginx/tls/edge.key:ro
+            - ./tls/certs/ca.crt:/etc/nginx/tls/ca.crt:ro
+        depends_on:
+            - gateway
+        restart: unless-stopped
+
     eureka-server:
         build: ./eureka-server
         ports:
-            - "${EUREKA_PORT}:8761"
+            - "127.0.0.1:${EUREKA_PORT}:8761"
         container_name: eureka-server
-    
+
     identity-service:
-        build: 
+        build:
             context: .
             dockerfile: identity-service/Dockerfile
-        ports:
-            - "${IDENTITY_SERVICE_PORT}:8081"
         container_name: identity-service
         depends_on:
-            - eureka-server
-            - postgres-db
+            eureka-server:
+                condition: service_started
+            postgres-db:
+                condition: service_healthy
+            rabbitmq:
+                condition: service_healthy
         env_file:
             - .env
-    
+        environment:
+            <<: *java-tls
+        volumes:
+            - ./tls/certs/identity-service.crt:/tls/server.crt:ro
+            - ./tls/certs/identity-service.key:/tls/server.key:ro
+            - ./tls/certs/ca.crt:/tls/ca.crt:ro
+            - ./tls/certs/truststore.p12:/tls/truststore.p12:ro
+
     gateway:
-        build: 
+        build:
             context: .
             dockerfile: gateway/Dockerfile
-        ports: 
-            - "${GATEWAY_PORT}:8080"
         container_name: gateway
         env_file:
             - .env
+        environment:
+            <<: *java-tls
+            GRPC_TLS_CA: /tls/ca.crt
+        volumes:
+            - ./tls/certs/gateway.crt:/tls/server.crt:ro
+            - ./tls/certs/gateway.key:/tls/server.key:ro
+            - ./tls/certs/ca.crt:/tls/ca.crt:ro
+            - ./tls/certs/truststore.p12:/tls/truststore.p12:ro
         depends_on:
             - eureka-server
-            
+
     postgres-db:
         image: postgres:15-alpine
         container_name: postgres-db
@@ -40,25 +83,46 @@ services:
             POSTGRES_USER: ${DB_USERNAME}
             POSTGRES_PASSWORD: ${DB_PASSWORD}
             POSTGRES_DB: ${DB_NAME}
+        command:
+            - sh
+            - -c
+            - >-
+                install -d -o postgres -g postgres -m 700 /var/lib/postgresql/tls &&
+                install -o postgres -g postgres -m 644 /tls/server.crt /var/lib/postgresql/tls/server.crt &&
+                install -o postgres -g postgres -m 600 /tls/server.key /var/lib/postgresql/tls/server.key &&
+                exec docker-entrypoint.sh postgres
+                -c ssl=on
+                -c ssl_min_protocol_version=TLSv1.2
+                -c ssl_cert_file=/var/lib/postgresql/tls/server.crt
+                -c ssl_key_file=/var/lib/postgresql/tls/server.key
+                -c hba_file=/etc/postgresql/pg_hba.conf
         ports:
-            - "${POSTGRES_PORT}:5432"
+            - "127.0.0.1:${POSTGRES_PORT}:5432"
         volumes:
             - postgres_data:/var/lib/postgresql/data
+            - ./tls/certs/postgres-db.crt:/tls/server.crt:ro
+            - ./tls/certs/postgres-db.key:/tls/server.key:ro
+            - ./tls/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+            interval: 5s
+            timeout: 5s
+            retries: 20
 
     minio:
         image: bitnamilegacy/minio:2025.5.24-debian-12-r5
         container_name: minio
         user: root
         ports:
-            - "${MINIO_PORT}:9000"
-            - "9001:9001"
+            - "127.0.0.1:9001:9001"
         env_file:
             -   .env
         entrypoint: ["/opt/bitnami/minio/bin/minio"]
-        command: ["server", "/data", "--console-address", ":9001"]
+        command: ["server", "/data", "--console-address", ":9001", "--certs-dir", "/certs"]
         volumes:
             - minio_data:/data
-    
+            - ./tls/certs/minio:/certs:ro
+
     ai-service:
         build:
             context: ai-service/
@@ -66,15 +130,23 @@ services:
         container_name: ai-service
         env_file:
             - .env
+        environment:
+            TLS_CA_FILE: /tls/ca.crt
+            GRPC_TLS_CERT: /tls/server.crt
+            GRPC_TLS_KEY: /tls/server.key
+            RABBITMQ_PORT: "5671"
+            MINIO_ENDPOINT: https://minio:9000
         depends_on:
-            - rabbitmq
-            - minio
-        ports:
-            - "${GRPC_PORT}:50051"
-            - "${API_PORT}:8000"
+            rabbitmq:
+                condition: service_healthy
+            minio:
+                condition: service_started
         volumes:
             - hf_cache:/root/.cache/huggingface
             - torch_cache:/root/.cache/torch
+            - ./tls/certs/ai-service.crt:/tls/server.crt:ro
+            - ./tls/certs/ai-service.key:/tls/server.key:ro
+            - ./tls/certs/ca.crt:/tls/ca.crt:ro
         deploy:
             resources:
                 reservations:
@@ -83,7 +155,6 @@ services:
                           count: all
                           capabilities: [gpu]
 
-    
     notification-service:
         build:
             context: .
@@ -91,6 +162,14 @@ services:
         container_name: notification-service
         env_file:
             - .env
+        environment:
+            <<: *java-tls-client
+            APP_PUBLIC_URL: https://localhost
+        volumes:
+            - ./tls/certs/truststore.p12:/tls/truststore.p12:ro
+        depends_on:
+            rabbitmq:
+                condition: service_healthy
 
     session-service:
         build:
@@ -99,20 +178,40 @@ services:
         container_name: session-service
         env_file:
             - .env
+        environment:
+            <<: *java-tls
+        volumes:
+            - ./tls/certs/session-service.crt:/tls/server.crt:ro
+            - ./tls/certs/session-service.key:/tls/server.key:ro
+            - ./tls/certs/ca.crt:/tls/ca.crt:ro
+            - ./tls/certs/truststore.p12:/tls/truststore.p12:ro
         depends_on:
-            -   eureka-server
-            -   postgres-db
-            -   rabbitmq
-            -   minio
+            eureka-server:
+                condition: service_started
+            postgres-db:
+                condition: service_healthy
+            rabbitmq:
+                condition: service_healthy
+            minio:
+                condition: service_started
 
     rabbitmq:
         image: rabbitmq:3-management
         container_name: rabbitmq
         ports:
-            - "${RABBITMQ_PORT}:5672"
-            - "15672:15672"
+            - "127.0.0.1:15672:15672"
         env_file:
             - .env
+        volumes:
+            - ./tls/rabbitmq/20-tls.conf:/etc/rabbitmq/conf.d/20-tls.conf:ro
+            - ./tls/certs/rabbitmq.crt:/etc/rabbitmq/tls/server.crt:ro
+            - ./tls/certs/rabbitmq.key:/etc/rabbitmq/tls/server.key:ro
+            - ./tls/certs/ca.crt:/etc/rabbitmq/tls/ca.crt:ro
+        healthcheck:
+            test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+            interval: 10s
+            timeout: 10s
+            retries: 15
         restart: always
 
     prometheus:
@@ -131,7 +230,7 @@ services:
         image: grafana/grafana
         container_name: grafana
         ports:
-            - "${GRAFANA_PORT}:3000"
+            - "127.0.0.1:${GRAFANA_PORT}:3000"
         restart: always
         env_file:
             - .env
@@ -145,6 +244,3 @@ volumes:
     prometheus_data:
     minio_data:
     postgres_data:
-
-            
-        

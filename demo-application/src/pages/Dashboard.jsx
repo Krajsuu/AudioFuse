@@ -3,7 +3,7 @@ import { useAuth } from "../auth/useAuth";
 import Icon from "../components/Icon";
 import { EmptyState, PageHeader, ProgressBar, StatCard, StatusBadge } from "../components/ui";
 import { useJobs } from "../context/JobsContext";
-import { formatDate, formatDuration, isActive } from "../lib/format";
+import { formatDate, formatDuration, isActive, sourceIcon } from "../lib/format";
 
 export default function Dashboard() {
     const { user } = useAuth();
@@ -48,7 +48,7 @@ export default function Dashboard() {
                             <tbody>
                                 {recordings.slice(0, 6).map((r) => (
                                     <tr key={r.id} className="clickable" onClick={() => navigate(`/recordings/${r.id}`)}>
-                                        <td><div className="file-cell"><span className="file-icon"><Icon name={r.source === "STREAM" ? "mic" : "file"} /></span><span className="file-name">{r.originalName}</span></div></td>
+                                        <td><div className="file-cell"><span className="file-icon"><Icon name={sourceIcon(r.source)} /></span><span className="file-name">{r.originalName}</span></div></td>
                                         <td style={{ width: 180 }}>
                                             <StatusBadge status={r.status} progress={r.progress} />
                                             {r.status === "PROCESSING" && <div style={{ marginTop: 8 }}><ProgressBar value={r.progress} /></div>}

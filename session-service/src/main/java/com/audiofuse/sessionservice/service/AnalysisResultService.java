@@ -89,10 +89,11 @@ public class AnalysisResultService {
     }
 
     @Transactional
-    public void completed(UUID recordingId, Double processingS) {
+    public void completed(UUID recordingId, Double processingS, Double durationS) {
         Optional<Recording> rec = find(recordingId);
         if (rec.isEmpty()) return;
         Recording r = rec.get();
+        if (durationS != null) r.setDurationS(durationS);
         statsService.recompute(r, processingS == null ? 0.0 : processingS);
         r.setStatus(RecordingStatus.DONE);
         r.setProgress(1.0);

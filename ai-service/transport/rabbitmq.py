@@ -2,6 +2,8 @@ import json
 import logging
 import os
 
+import ssl
+
 import aio_pika
 
 logger = logging.getLogger(__name__)
@@ -23,14 +25,17 @@ class RabbitMQ:
         self.password = os.getenv("RABBIT_PASSWORD", "guest")
         self.host = os.getenv("RABBITMQ_HOST", "rabbitmq")
         self.port = int(os.getenv("RABBITMQ_PORT", "5672"))
+        self.ca_file = os.getenv("TLS_CA_FILE") or None
         self.connection = None
         self.channel = None
         self.exchange = None
         self.dlx = None
 
     async def connect(self):
+        ssl_context = ssl.create_default_context(cafile=self.ca_file) if self.ca_file else None
         self.connection = await aio_pika.connect_robust(
-            host=self.host, port=self.port, login=self.user, password=self.password
+            host=self.host, port=self.port, login=self.user, password=self.password,
+            ssl=ssl_context is not None, ssl_context=ssl_context,
         )
         self.channel = await self.connection.channel()
         await self.channel.set_qos(prefetch_count=1)
@@ -38,7 +43,7 @@ class RabbitMQ:
             EXCHANGE, aio_pika.ExchangeType.TOPIC, durable=True
         )
         self.dlx = await self.channel.declare_exchange(DLX, aio_pika.ExchangeType.DIRECT, durable=True)
-        logger.info(f"[rabbitmq] connected to {self.host}:{self.port}")
+        logger.info(f"[rabbitmq] connected to {self.host}:{self.port}{' (TLS)' if self.ca_file else ''}")
 
     async def close(self):
         if self.connection:

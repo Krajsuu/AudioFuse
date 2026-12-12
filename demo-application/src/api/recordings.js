@@ -24,8 +24,3 @@ export const updateFlag = (token, flagId, status) =>
 
 export const getAudioBlob = (token, id, variant = "original") =>
     fetchBlob(`/api/recordings/${id}/audio?variant=${variant}`, { token });
-
-export const getAdminStats = (token) => request("/api/admin/stats", { token });
-
-export const listAllRecordings = (token, { page = 0, size = 20 } = {}) =>
-    request(`/api/admin/recordings?page=${page}&size=${size}&sort=createdAt,desc`, { token });

@@ -9,6 +9,7 @@ import { Alert, CategoryBadge, EmptyState, ProgressBar, StatCard, StatusBadge } 
 import { useJobs } from "../context/JobsContext";
 import {
     CATEGORIES, categoryClass, categoryLabel, formatBytes, formatDate, formatDuration, formatPercent, formatTime, isActive,
+    sourceLabel,
 } from "../lib/format";
 
 const POLL_MS = 2500;
@@ -79,10 +80,10 @@ function FlagCard({ flag, onPlay, onToggle, busy }) {
                     <Icon name={flag.action === "MUTE" ? "mute" : "eyeOff"} size={14} />
                     {flag.action === "MUTE" ? "Do wyciszenia" : "Tylko oznaczenie"}
                 </span>
-                {flag.source && flag.source !== "BIELIK" && <span>źródło: {flag.source.toLowerCase()}</span>}
+                {flag.source && flag.source !== "BIELIK" && <span>źródło: {flag.source === "LEXICON" ? "słownik" : flag.source.toLowerCase()}</span>}
             </div>
             <div className="row">
-                <button className="btn btn-secondary btn-sm" onClick={() => onPlay(flag.startS, flag.endS)}><Icon name="play" size={13} /> Odtwórz fragment</button>
+                {onPlay && <button className="btn btn-secondary btn-sm" onClick={() => onPlay(flag.startS, flag.endS)}><Icon name="play" size={13} /> Odtwórz fragment</button>}
                 <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => onToggle(flag)}
                         title={dismissed ? "Przywróć oznaczenie" : "Odrzuć oznaczenie - nie zostanie wyciszone przy moderacji"}>
                     <Icon name={dismissed ? "rotateCcw" : "x"} size={14} /> {dismissed ? "Przywróć" : "Usuń oznaczenie"}
@@ -121,6 +122,8 @@ export default function AnalysisPanel() {
 
     const recording = detail?.recording;
     const status = recording?.status;
+    const live = recording?.source === "LIVE";
+    const noAudio = recording?.hasAudio === false;
 
     const fetchAll = useCallback(() => Promise.all([getRecording(token, id), getSegments(token, id)]), [token, id]);
     const apply = useCallback(([d, s]) => { setDetail(d); setSegments(s); setLoadError(null); }, []);
@@ -141,7 +144,7 @@ export default function AnalysisPanel() {
 
     const hasRecording = Boolean(recording);
     useEffect(() => {
-        if (!hasRecording) return undefined;
+        if (!hasRecording || noAudio) return undefined;
         let url = null;
         let cancelled = false;
         getAudioBlob(token, id, "original")
@@ -154,7 +157,7 @@ export default function AnalysisPanel() {
             })
             .catch(() => !cancelled && setAudioError(true));
         return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
-    }, [hasRecording, token, id, audioAttempt]);
+    }, [hasRecording, noAudio, token, id, audioAttempt]);
 
     const duration = recording?.durationS || mediaDuration || 0;
     const flags = useMemo(() => segments.flatMap((s) => s.flags), [segments]);
@@ -307,11 +310,15 @@ export default function AnalysisPanel() {
                         <h1 className="t-h1 file-name" style={{ maxWidth: 640 }} title={recording.originalName}>{recording.originalName}</h1>
                         <StatusBadge status={status} progress={recording.progress} />
                     </div>
-                    <p>{recording.source === "STREAM" ? "Nagranie z mikrofonu" : "Wgrany plik"} · {formatBytes(recording.sizeBytes)} · dodano {formatDate(recording.createdAt)}</p>
+                    <p>
+                        {sourceLabel(recording.source)}
+                        {live ? <> · <span className="mono-sm" style={{ overflowWrap: "anywhere" }}>{recording.streamUrl}</span></> : <> · {formatBytes(recording.sizeBytes)}</>}
+                        {" "}· {live ? "rozpoczęto" : "dodano"} {formatDate(recording.createdAt)}
+                    </p>
                 </div>
                 <div className="actions">
-                    <button className="btn btn-secondary" onClick={() => download("original")}><Icon name="download" /> Oryginał</button>
-                    {(status === "DONE" || status === "FAILED") && (
+                    {!noAudio && <button className="btn btn-secondary" onClick={() => download("original")}><Icon name="download" /> Oryginał</button>}
+                    {!noAudio && (status === "DONE" || status === "FAILED") && (
                         <button className="btn btn-ghost" onClick={reanalyze} title="Uruchom analizę ponownie"><Icon name="refresh" /> Analizuj ponownie</button>
                     )}
                     <button className="btn btn-danger btn-icon" onClick={remove} disabled={processing} title="Usuń nagranie"><Icon name="trash" /></button>
@@ -319,7 +326,15 @@ export default function AnalysisPanel() {
             </div>
 
             {status === "FAILED" && <Alert title="Analiza nie powiodła się">{recording.errorMessage || "Spróbuj uruchomić analizę ponownie."}</Alert>}
-            {processing && (
+            {live && status === "DONE" && recording.errorMessage && <Alert kind="warning" title="Sesję przerwało źródło">{recording.errorMessage}</Alert>}
+            {live && (
+                <Alert kind="info" icon="radio" title="Sesja radia na żywo">
+                    {processing
+                        ? "Sesja wciąż trwa na stronie „Na żywo”. Fragmenty dopisują się na bieżąco."
+                        : "Audio z sesji na żywo nie jest zapisywane. Poniżej transkrypcja, oznaczenia i statystyki z czasu emisji."}
+                </Alert>
+            )}
+            {processing && !live && (
                 <div className="card stack" style={{ gap: 12 }}>
                     <div className="row">
                         <Icon name="sparkles" size={18} className="secondary" />
@@ -338,10 +353,10 @@ export default function AnalysisPanel() {
                 <StatCard icon="clock" label="Długość" value={formatDuration(duration || null)} sub={detail.sampleRate ? `${detail.sampleRate / 1000} kHz · ${detail.channels === 1 ? "mono" : `${detail.channels} kanały`}` : "—"} />
                 <StatCard icon="waveform" label="Fragmenty" value={segments.length} sub={`${flaggedSegments.length} z oznaczeniami`} />
                 <StatCard icon="alert" label="Oznaczenia" value={activeFlags.length} sub={flags.length > activeFlags.length ? `${flags.length - activeFlags.length} odrzucone` : "wszystkie aktywne"} />
-                <StatCard icon="mute" label="Do wyciszenia" value={formatDuration(mutedSeconds)} sub={duration ? `${formatPercent(mutedSeconds / duration)} nagrania` : "—"} />
+                <StatCard icon="mute" label={live ? "Wyciszono" : "Do wyciszenia"} value={formatDuration(mutedSeconds)} sub={duration ? `${formatPercent(mutedSeconds / duration)} nagrania` : "—"} />
             </div>
 
-            <div className="card player">
+            {!noAudio && <div className="card player">
                 <div className="player-controls">
                     <button className="play-btn" onClick={togglePlay} disabled={!audioUrl} title={playing ? "Pauza" : "Odtwórz"}>
                         <Icon name={playing ? "pause" : "play"} size={18} />
@@ -386,7 +401,7 @@ export default function AnalysisPanel() {
                            onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
                            onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setMediaDuration(e.currentTarget.duration)} />
                 )}
-            </div>
+            </div>}
 
             <div className="layout-2">
                 <div className="card">
@@ -422,9 +437,9 @@ export default function AnalysisPanel() {
                                         {isOpen && (
                                             <div className="seg-details">
                                                 <div className="row">
-                                                    <button className="btn btn-secondary btn-sm" onClick={() => playRange(s.startS, s.endS)} disabled={!audioUrl}>
+                                                    {!noAudio && <button className="btn btn-secondary btn-sm" onClick={() => playRange(s.startS, s.endS)} disabled={!audioUrl}>
                                                         <Icon name="play" size={13} /> Odtwórz fragment
-                                                    </button>
+                                                    </button>}
                                                     <span className="t-caption muted">
                                                         STT {s.sttMs} ms{s.moderationMs != null && ` · moderacja ${s.moderationMs} ms`}
                                                     </span>
@@ -432,7 +447,7 @@ export default function AnalysisPanel() {
                                                 {s.flags.length === 0 && <span className="t-small muted">Fragment bez treści niepożądanych.</span>}
                                                 {s.flags.map((f) => (
                                                     <FlagCard key={f.id} flag={f} busy={busyFlag === f.id}
-                                                              onPlay={playRange} onToggle={toggleFlag} />
+                                                              onPlay={noAudio ? null : playRange} onToggle={toggleFlag} />
                                                 ))}
                                             </div>
                                         )}
@@ -444,7 +459,7 @@ export default function AnalysisPanel() {
                 </div>
 
                 <div className="stack">
-                    <div className="card stack" style={{ gap: 14 }}>
+                    {!noAudio && <div className="card stack" style={{ gap: 14 }}>
                         <div className="row"><span className="stat-icon"><Icon name="mute" size={17} /></span><h2 className="t-h3">Moderacja</h2></div>
                         <p className="t-small secondary" style={{ margin: 0 }}>
                             Wyciszenia nakładane są dopiero po kliknięciu „Zmoderuj”. Odrzucone oznaczenia i oznaczenia
@@ -462,7 +477,7 @@ export default function AnalysisPanel() {
                         {moderationPending && <span className="t-caption muted">Trwa nakładanie wyciszeń. Przycisk pobierania odblokuje się automatycznie.</span>}
                         {moderationStatus === "FAILED" && <Alert title="Moderacja nieudana">{detail.moderationError || "Nie udało się utworzyć wersji z wyciszeniami."}</Alert>}
                         {status === "DONE" && !muteFlags.length && <span className="t-caption muted">Brak aktywnych oznaczeń do wyciszenia.</span>}
-                    </div>
+                    </div>}
 
                     <div className="card">
                         <div className="card-header"><h2>Kategorie</h2></div>
@@ -482,13 +497,22 @@ export default function AnalysisPanel() {
                     </div>
 
                     <div className="card">
-                        <div className="card-header"><h2>Informacje o pliku</h2></div>
+                        <div className="card-header"><h2>{live ? "Informacje o sesji" : "Informacje o pliku"}</h2></div>
                         <dl className="kv">
-                            <dt>Format</dt><dd>{recording.contentType || "—"}</dd>
-                            <dt>Rozmiar</dt><dd>{formatBytes(recording.sizeBytes)}</dd>
+                            {live ? (
+                                <>
+                                    <dt>Źródło</dt><dd className="mono-sm">{recording.streamUrl}</dd>
+                                    <dt>Audio</dt><dd>nie zapisano (16 kHz mono)</dd>
+                                </>
+                            ) : (
+                                <>
+                                    <dt>Format</dt><dd>{recording.contentType || "—"}</dd>
+                                    <dt>Rozmiar</dt><dd>{formatBytes(recording.sizeBytes)}</dd>
+                                </>
+                            )}
                             <dt>Długość</dt><dd>{formatDuration(duration || null)}</dd>
                             <dt>Dodano</dt><dd>{formatDate(recording.createdAt)}</dd>
-                            <dt>Przeanalizowano</dt><dd>{formatDate(recording.analyzedAt)}</dd>
+                            <dt>{live ? "Zakończono" : "Przeanalizowano"}</dt><dd>{formatDate(recording.analyzedAt)}</dd>
                             {stats && <><dt>Słowa</dt><dd>{stats.wordCount}</dd></>}
                             {stats && <><dt>Czas analizy</dt><dd>{formatDuration(stats.processingS)}</dd></>}
                             {stats?.rtf != null && <><dt>RTF</dt><dd className="mono">{stats.rtf.toFixed(3)}</dd></>}

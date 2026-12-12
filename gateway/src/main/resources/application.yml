@@ -24,6 +24,7 @@ ai:
   grpc:
     host: ${AI_SERVICE_HOST:localhost}
     port: ${GRPC_PORT:50051}
+    tls-ca: ${GRPC_TLS_CA:}
 
 eureka:
   client:

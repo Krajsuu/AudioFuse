@@ -14,6 +14,7 @@ import Dashboard from './pages/Dashboard'
 import NewAnalysis from './pages/NewAnalysis'
 import Recordings from './pages/Recordings'
 import AnalysisPanel from './pages/AnalysisPanel'
+import Live from './pages/Live'
 import AdminDashboard from './pages/AdminDashboard'
 import NotFound from './pages/NotFound'
 
@@ -37,6 +38,7 @@ export default function App() {
                   <Route path="/analysis/new" element={<NewAnalysis />} />
                   <Route path="/recordings" element={<Recordings />} />
                   <Route path="/recordings/:id" element={<AnalysisPanel />} />
+                  <Route path="/live" element={<Live />} />
                   <Route element={<AdminRoute />}>
                     <Route path="/admin/dashboard" element={<AdminDashboard />} />
                   </Route>

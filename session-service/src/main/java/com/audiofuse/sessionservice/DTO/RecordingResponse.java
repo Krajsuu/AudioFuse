@@ -7,7 +7,8 @@ import java.util.UUID;
 
 public record RecordingResponse(UUID id, String originalName, String contentType, Long sizeBytes, String source,
                                 String status, double progress, Double durationS,
-                                Instant createdAt, Instant analyzedAt, String errorMessage) {
+                                Instant createdAt, Instant analyzedAt, String errorMessage,
+                                String streamUrl, boolean hasAudio) {
 
     public static RecordingResponse from(Recording r) {
         return new RecordingResponse(
@@ -21,7 +22,9 @@ public record RecordingResponse(UUID id, String originalName, String contentType
                 r.getDurationS(),
                 r.getCreatedAt(),
                 r.getAnalyzedAt(),
-                r.getErrorMessage()
+                r.getErrorMessage(),
+                r.getStreamUrl(),
+                r.getObjectKeyOriginal() != null
         );
     }
 }

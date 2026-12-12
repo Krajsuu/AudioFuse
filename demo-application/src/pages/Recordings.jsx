@@ -5,7 +5,7 @@ import { useAuth } from "../auth/useAuth";
 import Icon from "../components/Icon";
 import { Alert, EmptyState, PageHeader, ProgressBar, StatusBadge, TextField } from "../components/ui";
 import { useJobs } from "../context/JobsContext";
-import { formatBytes, formatDate, formatDuration, isActive } from "../lib/format";
+import { formatBytes, formatDate, formatDuration, isActive, sourceIcon, sourceLabel } from "../lib/format";
 
 const FILTERS = [
     ["all", "Wszystkie", () => true],
@@ -38,7 +38,7 @@ export default function Recordings() {
 
     return (
         <>
-            <PageHeader title="Historia nagrań" subtitle="Wszystkie wgrane i nagrane pliki wraz ze stanem analizy.">
+            <PageHeader title="Historia nagrań" subtitle="Wgrane i nagrane pliki oraz sesje radia na żywo wraz ze stanem analizy.">
                 <Link to="/analysis/new" className="btn btn-primary"><Icon name="plus" /> Nowa analiza</Link>
             </PageHeader>
 
@@ -79,19 +79,21 @@ export default function Recordings() {
                                     <tr key={r.id} className="clickable" onClick={() => navigate(`/recordings/${r.id}`)}>
                                         <td>
                                             <div className="file-cell">
-                                                <span className="file-icon"><Icon name={r.source === "STREAM" ? "mic" : "file"} /></span>
+                                                <span className="file-icon"><Icon name={sourceIcon(r.source)} /></span>
                                                 <div style={{ minWidth: 0 }}>
                                                     <div className="file-name">{r.originalName}</div>
-                                                    <div className="t-caption muted">{r.source === "STREAM" ? "Nagranie z mikrofonu" : "Wgrany plik"}</div>
+                                                    <div className="t-caption muted">{sourceLabel(r.source)}</div>
                                                 </div>
                                             </div>
                                         </td>
                                         <td style={{ minWidth: 140 }}>
-                                            <StatusBadge status={r.status} progress={r.progress} />
-                                            {r.status === "PROCESSING" && <div style={{ marginTop: 8 }}><ProgressBar value={r.progress} /></div>}
+                                            {r.source === "LIVE" && r.status === "PROCESSING"
+                                                ? <span className="status status-processing"><span className="badge-dot" />Na żywo</span>
+                                                : <StatusBadge status={r.status} progress={r.progress} />}
+                                            {r.status === "PROCESSING" && r.source !== "LIVE" && <div style={{ marginTop: 8 }}><ProgressBar value={r.progress} /></div>}
                                         </td>
                                         <td className="mono">{formatDuration(r.durationS)}</td>
-                                        <td className="mono">{formatBytes(r.sizeBytes)}</td>
+                                        <td className="mono">{r.hasAudio === false ? "—" : formatBytes(r.sizeBytes)}</td>
                                         <td>{formatDate(r.createdAt)}</td>
                                         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                                             <button className="btn btn-ghost btn-icon" title="Usuń" disabled={isActive(r.status)} onClick={(e) => remove(e, r)}>

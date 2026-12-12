@@ -28,7 +28,7 @@ export function JobsProvider({ children }) {
 
     const mine = data.owner === me && me !== null;
     const recordings = mine ? data.recordings : [];
-    const active = recordings.filter((r) => isActive(r.status));
+    const active = recordings.filter((r) => isActive(r.status) && r.source !== "LIVE");
     const hasActive = active.length > 0;
 
     useEffect(() => {

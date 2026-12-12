@@ -2,6 +2,7 @@ package com.audiofuse.sessionservice.repository;
 
 import com.audiofuse.sessionservice.model.Recording;
 import com.audiofuse.sessionservice.model.RecordingStatus;
+import com.audiofuse.sessionservice.model.Source;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -24,6 +25,8 @@ public interface RecordingRepository extends JpaRepository<Recording, UUID> {
     int updateProgress(@Param("id") UUID id, @Param("progress") double progress);
 
     long countByStatus(RecordingStatus status);
+
+    long countBySource(Source source);
 
     @Query("select coalesce(sum(r.durationS), 0.0) from Recording r")
     double sumDurationS();

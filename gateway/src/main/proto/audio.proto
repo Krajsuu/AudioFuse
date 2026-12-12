@@ -8,6 +8,7 @@ package audiofuse.ai;
 
 service AudioStreamService{
     rpc ProcessAudioStream (stream AudioRequest) returns (stream AudioResponse);
+    rpc ProcessLiveSource (LiveSourceRequest) returns (stream AudioResponse);
 }
 
 message AudioRequest{
@@ -16,10 +17,31 @@ message AudioRequest{
     int32 sample_rate = 3;
 }
 
+message LiveSourceRequest{
+    string session_id = 1;
+    string url = 2;
+    int32 max_seconds = 3;
+}
+
+message Flag{
+    double start_s = 1;
+    double end_s = 2;
+    string text = 3;
+    string category = 4;
+    double score = 5;
+    string action = 6;
+}
+
 message AudioResponse{
     string session_id = 1;
     bytes processed_chunk = 2;
     string transcript = 3;
     bool was_censored = 4;
     repeated string flagged_categories = 5;
+    double segment_start_s = 6;
+    double segment_end_s = 7;
+    repeated Flag flags = 8;
+    int64 latency_ms = 9;
+    int32 sample_rate = 10;
+    int32 channels = 11;
 }

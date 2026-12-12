@@ -1,4 +1,4 @@
-const WS_URL = import.meta.env.VITE_API_URL.replace(/^http/, "ws");
+const WS_URL = (import.meta.env.VITE_API_URL || window.location.origin).replace(/^http/, "ws");
 
 export function openAudioSocket(token, {onAudio, onClose}){
     return new Promise((resolve, reject) => {
