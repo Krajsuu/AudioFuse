@@ -13,7 +13,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import com.audiofuse.security.JwtUtil;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 
 @Service
@@ -36,7 +37,7 @@ public class AuthService {
         token.setUser(newUser);
         token.setToken(tokenValue);
         token.setTokenType(TokenType.ACCOUNT_ACTIVATION);
-        token.setExpiresAt(LocalDateTime.now().plusHours(24));
+        token.setExpiresAt(Instant.now().plus(Duration.ofHours(24)));
 
         tokenRepository.save(token);
 
@@ -59,7 +60,7 @@ public class AuthService {
     @Transactional
     public String verifyAccount(String tokenValue){
         VerificationToken token = tokenRepository.findByToken(tokenValue).orElseThrow(() -> new RuntimeException("Nieprawidlowy token!"));
-        if(token.getExpiresAt().isBefore(LocalDateTime.now())){
+        if(token.getExpiresAt().isBefore(Instant.now())){
             throw new RuntimeException("Token wygasl");
         }
         User user = token.getUser();

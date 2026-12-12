@@ -2,15 +2,17 @@ import logging
 import os
 import re
 import time
+from dataclasses import dataclass
 
 import ollama
+
+from pipeline import lexicon
 
 logger = logging.getLogger(__name__)
 
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-MODERATION_MODE = os.getenv("MODERATION_MODE", "bielik")
-MODERATION_MODES = ("bielik", "llm", "hybrid")
+MODERATION_MODES = ("bielik", "llm", "hybrid", "none")
 MAX_WINDOW_WORDS = int(os.getenv("MAX_WINDOW_WORDS", "3"))
 MUTE_PAD_SECONDS = float(os.getenv("MUTE_PAD_SECONDS", "0.12"))
 
@@ -27,10 +29,25 @@ SYSTEM_PROMPT = (
 _WORD_CLEAN_RE = re.compile(r"[^\wąćęłńóśźż]", re.UNICODE)
 
 
+@dataclass(frozen=True)
+class ModerationConfig:
+    mode: str = os.getenv("MODERATION_MODE") or "bielik"
+    use_lexicon: bool = (os.getenv("MODERATION_LEXICON") or "1") == "1"
+    span_min_score: float = float(os.getenv("MODERATION_SPAN_MIN_SCORE") or "0.85")
+
+    def __post_init__(self):
+        if self.mode not in MODERATION_MODES:
+            raise ValueError(f"Nieznany tryb moderacji: {self.mode}")
+
+    @property
+    def name(self) -> str:
+        return f"{self.mode}{'+lexicon' if self.use_lexicon else ''}"
+
+
 class BielikGuard:
-    def __init__(self, bielik_pipeline, banned_words=None, ollama_model: str = OLLAMA_MODEL, mode: str = MODERATION_MODE):
-        if mode not in MODERATION_MODES:
-            raise ValueError(f"Nieznany tryb moderacji: {mode}")
+    def __init__(self, bielik_pipeline, banned_words=None, ollama_model: str = OLLAMA_MODEL,
+                 config: ModerationConfig | None = None):
+        self.config = config or ModerationConfig()
         self.thresholds = {
             "vulgar": 0.6,
             "hate": 0.75,
@@ -38,12 +55,11 @@ class BielikGuard:
             "sex": 0.65,
         }
         self.word_labels = ("vulgar", "hate", "sex")
-        self.mode = mode
         self.bielik_pipeline = bielik_pipeline
         self.static_banned_words = [w.lower() for w in (banned_words or [])]
         self.ollama_client = ollama.Client(host=OLLAMA_HOST)
         self.ollama_model = ollama_model
-        logger.info(f"[Moderacja] Tryb: {self.mode}")
+        logger.info(f"[Moderacja] Konfiguracja: {self.config}")
 
     def _get_banned_words(self, full_text: str) -> list[str]:
         t0 = time.perf_counter()
@@ -133,51 +149,85 @@ class BielikGuard:
         return [span for span, span_scores in zip(spans, scores) if self._is_flagged(span_scores)]
 
     def _find_spans(self, full_text: str, normalized_words: list[str]) -> list[tuple[int, int]]:
+        mode = self.config.mode
         spans = []
-        if self.mode in ("bielik", "hybrid"):
+        if mode in ("bielik", "hybrid"):
             t0 = time.perf_counter()
             spans.extend(self._find_flagged_spans(normalized_words))
             logger.info(f"[LATENCY] Bielik-okna: {time.perf_counter() - t0:.2f}s")
-        if self.mode in ("llm", "hybrid"):
+        if mode in ("llm", "hybrid"):
             llm_spans = self._match_phrases(self._get_banned_words(full_text), normalized_words)
-            if self.mode == "hybrid":
+            if mode == "hybrid":
                 llm_spans = self._verify_spans(llm_spans, normalized_words)
             spans.extend(llm_spans)
-        return spans
+        return list(dict.fromkeys(spans))
+
+    def _model_flags(self, full_text: str, words_data: list, normalized_words: list[str],
+                     taken: list[tuple[int, int]]) -> list[dict]:
+        spans = [(s, e) for s, e in self._find_spans(full_text, normalized_words)
+                 if not any(ts < e and s < te for ts, te in taken)]
+        if not spans:
+            return []
+        span_scores = self._score_texts([" ".join(normalized_words[s:e]) for s, e in spans])
+        source = "LLM" if self.config.mode == "llm" else "BIELIK"
+        flags = []
+        for (start, end), sc in zip(spans, span_scores):
+            category, score = max(((label, sc.get(label, 0)) for label in self.word_labels), key=lambda x: x[1])
+            if source == "BIELIK" and score < self.config.span_min_score:
+                continue
+            flags.append(self._mute_flag(words_data, start, end, category, score, source))
+        return flags
+
+    @staticmethod
+    def _mute_flag(words_data: list, start: int, end: int, category: str, score: float, source: str) -> dict:
+        return {
+            "startS": words_data[start]["start"],
+            "endS": words_data[end - 1]["end"],
+            "text": " ".join(w["word"] for w in words_data[start:end]),
+            "category": category,
+            "score": round(float(score), 4),
+            "source": source,
+            "action": "MUTE",
+        }
+
+    def find_flags(self, full_text: str, words_data: list) -> tuple[dict, list[dict]]:
+        if not full_text.strip():
+            return {}, []
+        scores = self._score_texts([full_text.lower()])[0]
+        if not words_data:
+            return scores, []
+        unsafe = [label for label, threshold in self.thresholds.items() if scores.get(label, 0) > threshold]
+
+        lexicon_spans = lexicon.find_spans(words_data) if self.config.use_lexicon else []
+        flags = [self._mute_flag(words_data, s, e, "vulgar", 1.0, "LEXICON") for s, e in lexicon_spans]
+        if self.config.mode != "none" and any(label in self.word_labels for label in unsafe):
+            normalized_words = [self._normalize(w["word"]) for w in words_data]
+            flags += self._model_flags(full_text, words_data, normalized_words, lexicon_spans)
+
+        muted_categories = {f["category"] for f in flags}
+        for label in unsafe:
+            if label not in self.word_labels or label not in muted_categories:
+                flags.append({
+                    "startS": words_data[0]["start"],
+                    "endS": words_data[-1]["end"],
+                    "text": full_text,
+                    "category": label,
+                    "score": round(float(scores[label]), 4),
+                    "source": "BIELIK",
+                    "action": "FLAG_ONLY",
+                })
+        return scores, flags
 
     def process_and_censor(self, full_text: str, words_data: list, audio_bytes: bytearray) -> tuple[bytearray, list[str], bool]:
         t0 = time.perf_counter()
-        guard_results = self.bielik_pipeline(full_text)
-        flagged_categories = []
-        logger.info(f"[LATENCY] Bielik-Guard: {time.perf_counter() - t0:.2f}s")
-        if isinstance(guard_results[0], list):
-            guard_results = guard_results[0]
-
-        is_unsafe = False
-        for result in guard_results:
-            label = result["label"]
-            score = result["score"]
-
-            if label in self.thresholds and score > self.thresholds[label]:
-                flagged_categories.append(label)
-                logger.warning(f"Zablokowano: {label} (Score: {score:.3f}) | Tekst: {full_text}")
-                is_unsafe = True
-
-        if not is_unsafe:
-            return audio_bytes, [], False
-
-        normalized_words = [self._normalize(w["word"]) for w in words_data]
-        spans = self._find_spans(full_text, normalized_words)
-        if spans:
-            logger.warning(f"[{self.mode}] Wyciszone fragmenty: {[' '.join(normalized_words[start:end]) for start, end in spans]}")
-        else:
-            logger.warning(f"[{self.mode}] Nie znaleziono fragmentów do wyciszenia, mimo wykrycia nieodpowiednich treści.")
-            return audio_bytes, flagged_categories, False
-
-        for start, end in spans:
-            self._mute_range(audio_bytes, words_data[start]["start"], words_data[end - 1]["end"])
-
-        return audio_bytes, flagged_categories, True
+        _, flags = self.find_flags(full_text, words_data)
+        logger.info(f"[LATENCY] Moderacja ({self.config.name}): {time.perf_counter() - t0:.2f}s")
+        muted = [f for f in flags if f["action"] == "MUTE"]
+        if muted:
+            logger.warning(f"[{self.config.name}] Wyciszone fragmenty: {[(f['text'], f['source']) for f in muted]}")
+        for f in muted:
+            self._mute_range(audio_bytes, f["startS"], f["endS"])
+        return audio_bytes, list(dict.fromkeys(f["category"] for f in flags)), bool(muted)
 
     @staticmethod
     def _normalize(word: str) -> str:

@@ -3,15 +3,16 @@ import logging
 from core.metrics import STT_SECONDS, MODERATION_SECONDS, REALTIME_FACTOR, SEGMENTS_TOTAL, ACTIVE_SESSIONS, \
     CENSORED_TOTAL, ERRORS_TOTAL
 from proto import audio_pb2, audio_pb2_grpc
+from transport.live import LiveSourceSession
 from pipeline.stt import STTEngine
 from pipeline.moderation import BielikGuard
 from pipeline.buffer import SmartAudioBuffer
+from pipeline import gpu
 import os
 import grpc
 import asyncio
 import time
 import wave
-import prometheus_client
 
 logger = logging.getLogger(__name__)
 
@@ -19,12 +20,15 @@ GRPC_PORT = os.getenv("GRPC_PORT", "50051")
 STT_ENHANCE = os.getenv("STT_ENHANCE", "1") == "1"
 
 class AudioStreamServicer:
-    def __init__(self, whisper_model, vad_model, vad_utils, bielik_pipeline):
+    def __init__(self, whisper_model, vad_model, vad_utils, bielik_pipeline, event_publisher=None):
         self.stt_engine = STTEngine(whisper_model = whisper_model)
         self.moderator = BielikGuard(bielik_pipeline=bielik_pipeline, banned_words=[])
         self.vad_model = vad_model
         self.vad_utils = vad_utils
-        self._model_lock = asyncio.Lock()
+        self._model_lock = gpu.LOCK
+        self._vad_lock = asyncio.Lock()
+        self.event_publisher = event_publisher or (lambda: None)
+        self.live_active = 0
 
         self.stt_engine.transcribe_chunk(wave.Wave_read("assets/test.wav").readframes(wave.Wave_read("assets/test.wav").getnframes()))  # Warmup STT engine
 
@@ -70,6 +74,11 @@ class AudioStreamServicer:
         )
 
 
+    async def _process_sentence(self, session_id: str, audio_buffer: SmartAudioBuffer, sentence: bytes):
+        stt_bytes = await self._prepare_stt_audio(audio_buffer, sentence)  # odszumianie: CPU
+        async with self._model_lock.stream():                               # STT + Bielik: GPU
+            return await self._process_and_yield(session_id, sentence, stt_bytes)
+
     async def ProcessAudioStream(self, request_iterator, context):
         ACTIVE_SESSIONS.inc()
         session_id = "UNKNOWN"
@@ -81,23 +90,14 @@ class AudioStreamServicer:
                 if session_id == "UNKNOWN":
                     session_id = request.session_id
 
-                response = None
-                async with self._model_lock:
+                async with self._vad_lock:
                     full_sentence_bytes = await audio_buffer.process_chunk(request.audio_chunk)
-                    if full_sentence_bytes:
-                        stt_bytes = await self._prepare_stt_audio(audio_buffer, full_sentence_bytes)
-                        response = await self._process_and_yield(session_id, full_sentence_bytes, stt_bytes)
-                if response is not None:
-                    yield response
+                if full_sentence_bytes:
+                    yield await self._process_sentence(session_id, audio_buffer, full_sentence_bytes)
 
-            response = None
-            async with self._model_lock:
-                flushed_bytes = audio_buffer.flush()
-                if flushed_bytes:
-                    stt_bytes = await self._prepare_stt_audio(audio_buffer, flushed_bytes)
-                    response = await self._process_and_yield(session_id, flushed_bytes, stt_bytes)
-            if response is not None:
-                yield response
+            flushed_bytes = audio_buffer.flush()
+            if flushed_bytes:
+                yield await self._process_sentence(session_id, audio_buffer, flushed_bytes)
         except Exception as e:
             ERRORS_TOTAL.inc()
             logger.error(f"[gRPC] Błąd strumienia dla sesji {session_id}: {e}")
@@ -107,15 +107,17 @@ class AudioStreamServicer:
 
 
 
+    async def ProcessLiveSource(self, request, context):
+        async for response in LiveSourceSession(self, request, context).run():
+            yield response
+
+
 GRPC_MAX_MESSAGE_LENGTH = 20 * 1024 * 1024  # 20 MB
 
-async def serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_pipe):
+async def serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_pipe, event_publisher=None):
     server = grpc.aio.server(options=[
         ("grpc.max_send_message_length", GRPC_MAX_MESSAGE_LENGTH),
         ("grpc.max_receive_message_length", GRPC_MAX_MESSAGE_LENGTH),
-        # Gateway wysyła keepalive pingi nawet bez aktywnych wywołań, żeby wykrywać
-        # martwe połączenie po restarcie ai-service. Domyślna polityka gRPC uznałaby
-        # to za "ping flood" i zrywała połączenie — trzeba to jawnie zezwolić.
         ("grpc.http2.min_ping_interval_without_data_ms", 10000),
         ("grpc.keepalive_permit_without_calls", 1),
     ])
@@ -124,11 +126,18 @@ async def serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_
         whisper_model=global_whisper,
         vad_model=global_vad_model,
         vad_utils=global_vad_utils,
-        bielik_pipeline=global_bielik_pipe
+        bielik_pipeline=global_bielik_pipe,
+        event_publisher=event_publisher,
     )
     audio_pb2_grpc.add_AudioStreamServiceServicer_to_server(servicer, server)
 
-    server.add_insecure_port(f"[::]:{GRPC_PORT}")
+    cert_file, key_file = os.getenv("GRPC_TLS_CERT"), os.getenv("GRPC_TLS_KEY")
+    if cert_file and key_file:
+        with open(cert_file, "rb") as c, open(key_file, "rb") as k:
+            credentials = grpc.ssl_server_credentials([(k.read(), c.read())])
+        server.add_secure_port(f"[::]:{GRPC_PORT}", credentials)
+    else:
+        server.add_insecure_port(f"[::]:{GRPC_PORT}")
     await server.start()
-    logger.info(f"[gRPC] Nasluchuje na porcie {GRPC_PORT}")
+    logger.info(f"[gRPC] Nasluchuje na porcie {GRPC_PORT}{' (TLS)' if cert_file and key_file else ''}")
     await server.wait_for_termination()

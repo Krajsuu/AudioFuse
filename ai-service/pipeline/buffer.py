@@ -54,6 +54,28 @@ class SmartAudioBuffer:
             return self._extract_and_clear(cut_point_bytes)
         return None
 
+    def _quietest_cut(self, search_s: float, frame_s: float = 0.03) -> int:
+        audio = np.frombuffer(bytes(self.buffer[:self.max_bytes]), np.int16).astype(np.float32)
+        frame = int(frame_s * self.sample_rate)
+        lo = max(frame, len(audio) - int(search_s * self.sample_rate))
+        frames = audio[lo:len(audio) - len(audio[lo:]) % frame].reshape(-1, frame)
+        if not len(frames):
+            return self.max_bytes
+        best = int(np.argmin((frames ** 2).mean(axis=1)))
+        cut = (lo + best * frame + frame // 2) * self.bytes_per_sample
+        return cut - (cut % 2)
+
+    async def process_chunk_soft(self, chunk: bytes, search_s: float = 2.0) -> bytes | None:
+        self.buffer.extend(chunk)
+        if len(self.buffer) > self.max_bytes:
+            return self._extract_and_clear(await asyncio.to_thread(self._quietest_cut, search_s))
+        if len(self.buffer) < self.min_check_bytes:
+            return None
+        cut_point_bytes = await asyncio.to_thread(self._find_cut_point, bytes(self.buffer))
+        if cut_point_bytes:
+            return self._extract_and_clear(cut_point_bytes)
+        return None
+
     def _find_cut_point(self, audio_bytes: bytes) -> int | None:
         audio_np = np.frombuffer(audio_bytes, np.int16).astype(np.float32) / 32768.0
         audio_tensor = torch.from_numpy(audio_np)

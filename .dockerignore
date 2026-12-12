@@ -4,7 +4,10 @@
 
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
+!**/.env.example
 
 **/__pycache__/
 **/*.py[cod]
@@ -57,3 +60,4 @@
 
 **/.DS_Store
 **/Thumbs.db
+tls/certs/

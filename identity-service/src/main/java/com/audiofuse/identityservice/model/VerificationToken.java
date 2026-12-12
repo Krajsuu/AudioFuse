@@ -5,30 +5,30 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.util.UUID;
 
 @Entity
+@Table(name="verification_token")
 @Getter
 @Setter
 @NoArgsConstructor
-@Table(name="verification_token")
 public class VerificationToken {
-
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    private String id;
+    private UUID id;
 
-    @ManyToOne(fetch= FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name="user_id", nullable = false)
     private User user;
 
-    @Column(unique = true, nullable = false)
+    @Column(nullable = false, unique = true, name="token")
     private String token;
 
-    @Column(nullable = false)
+    @Column(nullable = false, name="token_type")
     @Enumerated(EnumType.STRING)
     private TokenType tokenType;
 
-    @Column(nullable = false)
-    private LocalDateTime expiresAt;
+    @Column(nullable = false, name="expires_at")
+    private Instant expiresAt;
 }

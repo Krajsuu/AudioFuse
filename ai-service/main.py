@@ -11,9 +11,17 @@ import prometheus_client
 from transformers import pipeline
 from faster_whisper import WhisperModel
 from transport.grpc_server import serve_grpc, GRPC_PORT
-from transport.rest_api import API_PORT, router
+from transport.rest_api import API_PORT, router, AI_SERVICE_HOST
 from pipeline.moderation import OLLAMA_MODEL, OLLAMA_HOST
+from py_eureka_client import eureka_client
+from transport.rabbitmq import RabbitMQ, ANALYSIS_REQUESTS_QUEUE, ANALYSIS_REQUESTED_KEY, MODERATION_REQUESTS_QUEUE, MODERATION_REQUESTED_KEY
 from pipeline.stt import STT_BEAM_SIZE, STT_INITIAL_PROMPT, STT_LANGUAGE, STT_TEMPERATURE, STT_VAD
+from workers.analysis import AnalysisWorker
+from pipeline import gpu
+from pipeline.analyzer import FileAnalyzer
+from pipeline.moderation import BielikGuard
+from storage.minio_client import MinioStorage
+from workers.moderation import ModerationWorker
 
 STT_MODEL = os.getenv("STT_MODEL", "large-v3")
 
@@ -29,7 +37,7 @@ logging.basicConfig(
 async def lifespan(app: FastAPI):
     app.state.models_loaded = False
     prometheus_client.start_http_server(9100)
-    logger.info(f"[lifespan] AI Models loading...")
+    logger.info("[lifespan] AI Models loading...")
     try:
         whisper_compute_type = "float16" if torch.cuda.is_available() else "int8"
         logger.info(
@@ -72,9 +80,47 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning(f"Error during model warmup: {e}")
 
-        asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_model))
+        asyncio.create_task(serve_grpc(global_whisper, global_vad_model, global_vad_utils, global_bielik_model,
+                                       event_publisher=lambda: getattr(app.state, "mq", None)))
         app.state.models_loaded = True
+
+        mq = RabbitMQ()
+        await mq.connect()
+        app.state.mq = mq
+
+        await eureka_client.init_async(
+            eureka_server=os.getenv("EUREKA_SERVICE_URL", "http://localhost:8761/eureka"),
+            app_name="ai-service",
+            instance_host=AI_SERVICE_HOST,
+            instance_port=int(GRPC_PORT),
+            health_check_url=f"http://{AI_SERVICE_HOST}:{API_PORT}/api/ai/health",
+            status_page_url=f"http://{AI_SERVICE_HOST}:{API_PORT}/api/ai/health",
+            metadata={"httpPort": str(API_PORT)},
+            renewal_interval_in_secs=10,
+            duration_in_secs=30,
+        )
+
+        storage = MinioStorage()
+        worker = AnalysisWorker(
+            mq=mq,
+            storage=storage,
+            analyzer=FileAnalyzer(global_whisper, STT_MODEL),
+            guard=BielikGuard(bielik_pipeline=global_bielik_model),
+            gpu_lock=gpu.LOCK,
+        )
+        moderationWorker = ModerationWorker(mq, storage)
+
+        app.state.consumers = [
+            asyncio.create_task(mq.consume(ANALYSIS_REQUESTS_QUEUE, ANALYSIS_REQUESTED_KEY, worker.handle)),
+            asyncio.create_task(mq.consume(MODERATION_REQUESTS_QUEUE, MODERATION_REQUESTED_KEY, moderationWorker.handle)),
+        ]
+
         yield
+
+        for task in app.state.consumers:
+            task.cancel()
+        await mq.close()
+        await eureka_client.stop_async()
     except Exception as e:
         logger.error(f"Krytyczny błąd podczas ładowania modeli: {e}")
         raise e

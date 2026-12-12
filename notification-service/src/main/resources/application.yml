@@ -3,9 +3,9 @@ spring:
     name: notification-service
   rabbitmq:
     host: ${RABBITMQ_HOST:rabbitmq}
-    port: 5672
-    username: guest
-    password: guest
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBIT_USERNAME:guest}
+    password: ${RABBIT_PASSWORD:guest}
   mail:
     host: smtp.mailtrap.io
     port: 2525

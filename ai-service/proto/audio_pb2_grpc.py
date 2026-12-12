@@ -5,7 +5,7 @@ import warnings
 
 from proto import audio_pb2 as proto_dot_audio__pb2
 
-GRPC_GENERATED_VERSION = '1.83.1'
+GRPC_GENERATED_VERSION = '1.86.0'
 GRPC_VERSION = grpc.__version__
 _version_not_supported = False
 
@@ -39,6 +39,11 @@ class AudioStreamServiceStub:
                 request_serializer=proto_dot_audio__pb2.AudioRequest.SerializeToString,
                 response_deserializer=proto_dot_audio__pb2.AudioResponse.FromString,
                 _registered_method=True)
+        self.ProcessLiveSource = channel.unary_stream(
+                '/audiofuse.ai.AudioStreamService/ProcessLiveSource',
+                request_serializer=proto_dot_audio__pb2.LiveSourceRequest.SerializeToString,
+                response_deserializer=proto_dot_audio__pb2.AudioResponse.FromString,
+                _registered_method=True)
 
 
 class AudioStreamServiceServicer:
@@ -50,12 +55,23 @@ class AudioStreamServiceServicer:
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
 
+    def ProcessLiveSource(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
 
 def add_AudioStreamServiceServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'ProcessAudioStream': grpc.stream_stream_rpc_method_handler(
                     servicer.ProcessAudioStream,
                     request_deserializer=proto_dot_audio__pb2.AudioRequest.FromString,
+                    response_serializer=proto_dot_audio__pb2.AudioResponse.SerializeToString,
+            ),
+            'ProcessLiveSource': grpc.unary_stream_rpc_method_handler(
+                    servicer.ProcessLiveSource,
+                    request_deserializer=proto_dot_audio__pb2.LiveSourceRequest.FromString,
                     response_serializer=proto_dot_audio__pb2.AudioResponse.SerializeToString,
             ),
     }
@@ -85,6 +101,33 @@ class AudioStreamService:
             target,
             '/audiofuse.ai.AudioStreamService/ProcessAudioStream',
             proto_dot_audio__pb2.AudioRequest.SerializeToString,
+            proto_dot_audio__pb2.AudioResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ProcessLiveSource(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_stream(
+            request,
+            target,
+            '/audiofuse.ai.AudioStreamService/ProcessLiveSource',
+            proto_dot_audio__pb2.LiveSourceRequest.SerializeToString,
             proto_dot_audio__pb2.AudioResponse.FromString,
             options,
             channel_credentials,

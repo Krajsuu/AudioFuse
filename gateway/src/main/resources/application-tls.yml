@@ -1,0 +1,24 @@
+server:
+  ssl:
+    bundle: server
+
+management:
+  server:
+    ssl:
+      enabled: false
+
+eureka:
+  instance:
+    hostname: gateway
+    non-secure-port-enabled: false
+    secure-port-enabled: true
+    secure-port: ${server.port}
+
+spring:
+  ssl:
+    bundle:
+      pem:
+        server:
+          keystore:
+            certificate: file:${TLS_CERT_FILE}
+            private-key: file:${TLS_KEY_FILE}
